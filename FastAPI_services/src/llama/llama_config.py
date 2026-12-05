@@ -103,7 +103,7 @@ class LlamaConfig:
         Args:
             base_dir: Directory for relative paths (defaults to ``Path.cwd()``).
                 For the webapp, pass the pocketbase_app root so ``Local_llm/``
-                and ``../llm/...`` resolve correctly.
+                and ``Local_llm/llama.cpp/...`` resolve correctly.
             model_path: Explicit GGUF path (wins over ``MODEL_PATH`` / filename).
             model_filename: GGUF file name when ``MODEL_PATH`` / ``model_path`` unset.
             models_dir: Folder containing GGUF files (relative to ``base_dir``).
@@ -113,7 +113,7 @@ class LlamaConfig:
         load_app_env(root, secret_file=env_file or root / ".env")
 
         server_bin = resolve_path(
-            _env("LLAMA_SERVER_BIN", "../llm/llama.cpp/build/bin/llama-server"),
+            _env("LLAMA_SERVER_BIN", "Local_llm/llama.cpp/build/bin/llama-server"),
             root,
         )
         if model_path is not None:

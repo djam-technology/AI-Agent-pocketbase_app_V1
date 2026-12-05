@@ -8,6 +8,10 @@
 # Secrets — copy from .env.example, never commit the real key
 .env
 
+# Local runtime binaries, source builds, and PocketBase database/data
+/PocketBase/
+/Local_llm/llama.cpp/
+
 
 # Python
 .venv/

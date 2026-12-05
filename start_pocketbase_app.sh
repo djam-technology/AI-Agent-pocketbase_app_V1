@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AI_DIR="$SCRIPT_DIR/FastAPI_services"
 
-POCKETBASE_DIR="${POCKETBASE_DIR:-/media/usufcom/New Volume/LinuxSoftwares/pocketbase_0.39.8_linux_amd64}"
+POCKETBASE_DIR="${POCKETBASE_DIR:-$SCRIPT_DIR/PocketBase}"
 AI_SERVICE_HOST="${AI_SERVICE_HOST:-127.0.0.1}"
 AI_SERVICE_PORT="${AI_SERVICE_PORT:-8001}"
 POCKETBASE_URL="${POCKETBASE_URL:-http://127.0.0.1:8090}"
@@ -26,9 +26,6 @@ ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
 ENV_FILE="$SCRIPT_DIR/.env"
 source_env_file "$ENV_EXAMPLE"
 source_env_file "$ENV_FILE"
-if [[ ! -f "$ENV_FILE" ]]; then
-    echo "Warning: $ENV_FILE not found; OPENROUTER_API_KEY must already be set in the environment." >&2
-fi
 
 # Re-apply defaults in case .env cleared them, and strip accidental CR / quotes.
 strip_env() {
@@ -41,6 +38,10 @@ strip_env() {
 
 AI_SERVICE_HOST="$(strip_env "${AI_SERVICE_HOST:-127.0.0.1}")"
 AI_SERVICE_PORT="$(strip_env "${AI_SERVICE_PORT:-8001}")"
+POCKETBASE_DIR="$(strip_env "${POCKETBASE_DIR:-$SCRIPT_DIR/PocketBase}")"
+if [[ "$POCKETBASE_DIR" != /* ]]; then
+    POCKETBASE_DIR="$SCRIPT_DIR/$POCKETBASE_DIR"
+fi
 POCKETBASE_URL="$(strip_env "${POCKETBASE_URL:-http://127.0.0.1:8090}")"
 POCKETBASE_URL="${POCKETBASE_URL%/}"
 export POCKETBASE_URL
@@ -50,6 +51,9 @@ export OPENROUTER_API_KEY="$(strip_env "${OPENROUTER_API_KEY:-}")"
 export OPENROUTER_MODEL="$(strip_env "${OPENROUTER_MODEL:-}")"
 export OPENROUTER_EMBEDDING_MODEL="$(strip_env "${OPENROUTER_EMBEDDING_MODEL:-}")"
 export CHAT_SYSTEM_PROMPT="$(strip_env "${CHAT_SYSTEM_PROMPT:-}")"
+if [[ -z "$OPENROUTER_API_KEY" ]]; then
+    echo "Warning: OPENROUTER_API_KEY is not set; online chat and embeddings will be unavailable." >&2
+fi
 
 # Only export optional llama settings when non-empty so Python defaults still apply.
 # (Exporting "" makes os.getenv return empty string and breaks int()/float().)
@@ -70,11 +74,6 @@ export_if_set LLAMA_START_TIMEOUT_SEC
 export_if_set LLAMA_REQUEST_TIMEOUT_SEC
 export_if_set LLAMA_TEMPERATURE
 export_if_set LLAMA_MAX_TOKENS
-
-if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
-    echo "Error: OPENROUTER_API_KEY is not set. Add it to $ENV_FILE (gitignored) or export it before running this script." >&2
-    exit 1
-fi
 
 POCKETBASE_BIN="$POCKETBASE_DIR/pocketbase"
 if [[ ! -x "$POCKETBASE_BIN" ]]; then

@@ -37,23 +37,26 @@ required OpenRouter API key, and run `./start_pocketbase_app.sh`.
 | `pb_public/` | Static web UI (login, chat, knowledge, settings) |
 | `pb_hooks/` | Kept for `--hooksDir` (chat hook removed; AI goes through FastAPI) |
 | `FastAPI_services/` | FastAPI app + teaching copy of Python AI/RAG classes |
-| `Local_llm/` | Local GGUF files + `models.json` catalog (upload via Settings) |
+| `PocketBase/` | PocketBase executable and its local database (`pb_data/`) |
+| `Local_llm/` | GGUF files, `models.json`, local embeddings, and llama.cpp build |
 | `start_pocketbase_app.sh` | Starts PocketBase **and** uvicorn together |
 | `.env.example` | Committed non-secret defaults (hosts, models, llama-server path) |
 | `.env` | Gitignored secrets — `OPENROUTER_API_KEY` only (plus optional overrides) |
 
 ## Prerequisites
 
-1. **PocketBase** executable (developed against **0.39.x**).
-   Download from [pocketbase.io](https://pocketbase.io/) or
-   [GitHub Releases](https://github.com/pocketbase/pocketbase/releases).
+1. **PocketBase 0.39.x** executable. Download it from
+   [pocketbase.io](https://pocketbase.io/) or
+   [GitHub Releases](https://github.com/pocketbase/pocketbase/releases), then
+   place the executable at `PocketBase/pocketbase` inside this project.
 2. **Python 3.12+** and a venv (recommended).
 3. An **OpenRouter API key** ([openrouter.ai](https://openrouter.ai/)) if you
    use **Online Models** chat or choose online knowledge-base embeddings.
    Local embeddings use Sentence Transformers; the selected model downloads
    on first use if it is not already under `Local_llm/`.
-4. (Optional) **llama.cpp** built with `llama-server` under `../llm/llama.cpp/`
-   if you want local GGUF chat from Settings → Language models.
+4. (Optional) **llama.cpp** built with `llama-server` under
+   `Local_llm/llama.cpp/` if you want local GGUF chat from Settings → Language
+   models. The source/build is ignored by Git; install it locally as below.
 5. Bash (Linux/macOS; on Windows use WSL or Git Bash).
 
 ## One-time PocketBase setup
@@ -226,18 +229,18 @@ Skip multi-shard files (`00002-of-00006.gguf`), safetensors / ModelOpt
 checkpoints, and 100 GB+ “local” models. Those will not load through this
 app’s `llama-server -m <one file>` path.
 
-Build `llama-server` once (shared `llm/` tree next to this app folder):
+Build `llama-server` inside this project folder:
 
 ```bash
-cd "../llm/llama.cpp"
-cmake --build build --target llama-server -j "$(nproc)"
+git clone https://github.com/ggml-org/llama.cpp.git Local_llm/llama.cpp
+cmake -S Local_llm/llama.cpp -B Local_llm/llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build Local_llm/llama.cpp/build --target llama-server -j "$(nproc)"
 ```
 
 ## How to run
 
 ```bash
 cd "/path/to/AI Agent pocketbase_app"
-export POCKETBASE_DIR="/path/to/your/pocketbase_unzip_folder"
 export PYTHON_BIN="/path/to/venv/bin/python"   # optional if python3 is enough
 ./start_pocketbase_app.sh
 ```
@@ -250,8 +253,11 @@ The script:
 4. Starts uvicorn for `FastAPI_services/main:app` on port `8001`
 5. On Ctrl+C, stops both
 
-`--dir` (database) stays at PocketBase’s default next to the binary
-(`POCKETBASE_DIR/pb_data`). Use a dedicated `--dir` if you want an isolated DB.
+PocketBase uses its default database directory at `PocketBase/pb_data/`.
+Set `POCKETBASE_DIR` in `.env` only if you want to use another install folder.
+If you already have data in another PocketBase `pb_data/`, stop PocketBase
+before copying that directory into `PocketBase/pb_data/`; otherwise this setup
+will start with a new database.
 
 ### URLs (do not mix logins)
 
