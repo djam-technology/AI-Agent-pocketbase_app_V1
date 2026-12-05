@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pocketbase
+requests
+python-dotenv
+tiktoken
+numpy
+pypdf
+python-docx
+openpyxl
+xlrd
+sentence-transformers

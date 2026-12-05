@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings - AI Chat Assistant</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="sidebar-user">
+                <strong id="user-label">...</strong>
+                Account &amp; sessions
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="chat.html">Chat</a>
+                <a href="knowledge.html">Knowledge</a>
+                <a href="settings.html" class="active">Settings</a>
+                <button type="button" id="logout-btn">Log out</button>
+            </nav>
+        </aside>
+
+        <main class="main">
+            <div class="settings-content">
+                <h1>Your profile</h1>
+                <p style="color: var(--text-muted)">
+                    Update the details stored on your users record. Leave password fields blank
+                    to keep your current password.
+                </p>
+
+                <div id="profile-status"></div>
+
+                <form id="profile-form" class="kb-form">
+                    <div class="form-group">
+                        <label for="profile-fullname">Full name</label>
+                        <input class="text-input" type="text" id="profile-fullname" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-email">Email</label>
+                        <input class="text-input" type="email" id="profile-email" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-company">Company</label>
+                        <input class="text-input" type="text" id="profile-company" />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-role">Role</label>
+                        <input class="text-input" type="text" id="profile-role" />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-phone">Phone</label>
+                        <input class="text-input" type="text" id="profile-phone" />
+                    </div>
+
+                    <hr class="section-divider" />
+
+                    <div class="form-group">
+                        <label for="profile-old-password">Current password (only if changing password)</label>
+                        <input class="text-input" type="password" id="profile-old-password" autocomplete="current-password" />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-password">New password</label>
+                        <input class="text-input" type="password" id="profile-password" autocomplete="new-password" />
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-password-confirm">Confirm new password</label>
+                        <input class="text-input" type="password" id="profile-password-confirm" autocomplete="new-password" />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" id="profile-save-btn">Save profile</button>
+                </form>
+
+                <hr class="section-divider" />
+
+                <h1>Language models</h1>
+                <p style="color: var(--text-muted)">
+                    Choose which models appear in the chat sidebar. Online Models uses
+                    OPENROUTER_MODEL from the server environment. Local models are GGUF
+                    files stored under Local_llm/.
+                </p>
+
+                <div id="models-status"></div>
+
+                <div class="models-section">
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="online-models-enabled" />
+                        Show <strong>Online Models</strong> in chat
+                    </label>
+                </div>
+
+                <h2 class="models-subtitle">Local models</h2>
+                <div id="local-model-rows"></div>
+
+                <form id="add-local-model-form" class="kb-form">
+                    <div class="form-group">
+                        <label for="local-model-name">Display name</label>
+                        <input class="text-input" type="text" id="local-model-name" placeholder="e.g. Qwen 1.5B" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="local-model-file">GGUF file</label>
+                        <input class="text-input" type="file" id="local-model-file" accept=".gguf" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="add-local-model-btn">Add local model</button>
+                </form>
+
+                <hr class="section-divider" />
+
+                <h1>Your chat sessions</h1>
+                <p style="color: var(--text-muted)">
+                    Clear History erases a session's messages but keeps it in the list.
+                    Delete Chat removes the session entirely.
+                </p>
+
+                <div id="settings-status"></div>
+                <div id="session-rows"></div>
+            </div>
+        </main>
+    </div>
+
+    <script src="vendor/pocketbase.umd.js"></script>
+    <script src="js/api.js?v=6"></script>
+    <script src="js/settings.js?v=6"></script>
+</body>
+</html>

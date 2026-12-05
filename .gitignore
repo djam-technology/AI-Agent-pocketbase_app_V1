@@ -1,0 +1,23 @@
+# Local GGUF weights (hundreds of MB to GB; download separately)
+*.gguf
+*.safetensors
+
+# Keep the catalog; ignore only the model binaries in Local_llm/
+!Local_llm/models.json
+
+# Secrets — copy from .env.example, never commit the real key
+.env
+
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.Python
+*.egg-info/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db

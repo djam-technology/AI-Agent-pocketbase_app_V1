@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Chat Assistant</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="sidebar-user">
+                <strong id="user-label">...</strong>
+                Chats
+            </div>
+
+            <form id="new-chat-form" class="new-chat-form">
+                <input class="text-input" type="text" id="new-chat-name" placeholder="New chat name (optional)" />
+                <button type="submit" class="btn btn-primary">New</button>
+            </form>
+
+            <div id="session-list" class="session-list"></div>
+
+            <div class="model-controls">
+                <label for="model-select">Language model</label>
+                <select class="text-input" id="model-select">
+                    <option value="">Loading models...</option>
+                </select>
+                <div id="model-hint" class="rag-hint hidden"></div>
+            </div>
+
+            <div class="rag-controls">
+                <label class="checkbox-row">
+                    <input type="checkbox" id="rag-toggle" />
+                    Ground with knowledge base (RAG)
+                </label>
+                <select class="text-input" id="rag-company" disabled>
+                    <option value="">Company</option>
+                </select>
+                <select class="text-input" id="rag-topic" disabled>
+                    <option value="">Topic</option>
+                </select>
+                <div id="rag-hint" class="rag-hint hidden"></div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="chat.html" class="active">Chat</a>
+                <a href="knowledge.html">Knowledge</a>
+                <a href="settings.html">Settings</a>
+                <button type="button" id="logout-btn">Log out</button>
+            </nav>
+        </aside>
+
+        <main class="main">
+            <div id="sources-panel" class="sources-panel hidden">
+                <div class="sources-title">Sources</div>
+                <div id="sources-list"></div>
+            </div>
+
+            <div id="chat-thread" class="chat-thread">
+                <div class="chat-empty-hint">No active chat -- start a New Chat in the sidebar.</div>
+            </div>
+
+            <form id="send-form" class="chat-input-bar">
+                <input
+                    class="text-input"
+                    type="text"
+                    id="message-input"
+                    placeholder="Type your message and press Enter..."
+                    autocomplete="off"
+                    disabled
+                />
+                <button type="submit" class="btn btn-primary" id="send-btn" disabled>Send</button>
+            </form>
+        </main>
+    </div>
+
+    <script src="vendor/pocketbase.umd.js"></script>
+    <script src="js/api.js?v=7"></script>
+    <script src="js/chat.js?v=7"></script>
+</body>
+</html>

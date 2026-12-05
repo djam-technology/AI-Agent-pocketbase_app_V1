@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Chat Assistant - Login</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <div class="auth-page">
+        <div class="auth-card">
+            <div id="login-view">
+                <h1>Welcome back</h1>
+                <div class="subtitle">Log in to continue your conversations.</div>
+
+                <div id="login-error" class="error-banner hidden"></div>
+
+                <form id="login-form">
+                    <div class="form-group">
+                        <label for="login-email">Email</label>
+                        <input class="text-input" type="email" id="login-email" placeholder="you@example.com" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Password</label>
+                        <input class="text-input" type="password" id="login-password" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Log in</button>
+                </form>
+
+                <div class="auth-toggle">
+                    Don't have an account?
+                    <a href="#" id="show-signup">Create one</a>
+                </div>
+            </div>
+
+            <div id="signup-view" class="hidden">
+                <h1>Create account</h1>
+                <div class="subtitle">Sign up to start chatting.</div>
+
+                <div id="signup-error" class="error-banner hidden"></div>
+                <div id="signup-success" class="info-banner hidden"></div>
+
+                <form id="signup-form">
+                    <div class="form-group">
+                        <label for="signup-fullname">Full name</label>
+                        <input class="text-input" type="text" id="signup-fullname" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-email">Email</label>
+                        <input class="text-input" type="email" id="signup-email" placeholder="you@example.com" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-password">Password</label>
+                        <input class="text-input" type="password" id="signup-password" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-password-confirm">Confirm password</label>
+                        <input class="text-input" type="password" id="signup-password-confirm" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Create account</button>
+                </form>
+
+                <div class="auth-toggle">
+                    Already have an account?
+                    <a href="#" id="show-login">Log in</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="vendor/pocketbase.umd.js"></script>
+    <script src="js/api.js?v=3"></script>
+    <script src="js/login.js?v=3"></script>
+</body>
+</html>

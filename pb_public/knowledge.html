@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Knowledge - AI Chat Assistant</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="sidebar-user">
+                <strong id="user-label">...</strong>
+                Knowledge base
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="chat.html">Chat</a>
+                <a href="knowledge.html" class="active">Knowledge</a>
+                <a href="settings.html">Settings</a>
+                <button type="button" id="logout-btn">Log out</button>
+            </nav>
+        </aside>
+
+        <main class="main">
+            <div class="settings-content">
+                <h1>Browse knowledge bases</h1>
+                <p style="color: var(--text-muted)">
+                    Select a company/topic pair built from your documents to see its documents and chunk count.
+                </p>
+
+                <div id="browse-status" class="hidden"></div>
+
+                <div class="kb-browse-row">
+                    <select class="text-input" id="kb-select">
+                        <option value="">Select a knowledge base...</option>
+                    </select>
+                    <button type="button" class="btn" id="kb-refresh-btn">Refresh</button>
+                </div>
+
+                <div id="kb-details" class="kb-details hidden">
+                    <div class="kb-details-summary" id="kb-details-summary"></div>
+                    <div id="kb-details-docs"></div>
+                </div>
+
+                <hr class="section-divider" />
+
+                <h1>Build a knowledge base</h1>
+                <p style="color: var(--text-muted)">
+                    Upload a document (pdf, docx, xlsx, txt, json). Chunks and embeddings are stored
+                    in PocketBase, tagged by company and topic so chat can filter them with RAG.
+                    Local embeddings are selected by default; the first use may download the model.
+                    Online embeddings use OpenRouter and require a valid API key.
+                </p>
+
+                <div id="kb-status" class="hidden"></div>
+
+                <form id="kb-form" class="kb-form">
+                    <div class="form-group">
+                        <label for="kb-file">Source file</label>
+                        <input class="text-input" type="file" id="kb-file" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="kb-company">Company</label>
+                        <input class="text-input" type="text" id="kb-company" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="kb-topic">Topic</label>
+                        <input class="text-input" type="text" id="kb-topic" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="kb-description">Description (optional)</label>
+                        <input class="text-input" type="text" id="kb-description" />
+                    </div>
+                    <div class="form-group">
+                        <label for="kb-embedding-provider">Embedding provider</label>
+                        <select class="text-input" id="kb-embedding-provider">
+                            <option value="local" selected>Local (default)</option>
+                            <option value="online">Online (OpenRouter)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="kb-local-embedding-model-group">
+                        <label for="kb-local-embedding-model">Local embedding model</label>
+                        <select class="text-input" id="kb-local-embedding-model">
+                            <option value="intfloat/multilingual-e5-small" selected>
+                                Multilingual E5 Small (recommended)
+                            </option>
+                            <option value="TaylorAI/bge-micro-v2">BGE Micro v2 (English)</option>
+                        </select>
+                    </div>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="kb-upload-file" />
+                        Also upload the file into the documents collection
+                    </label>
+                    <button type="submit" class="btn btn-primary" id="kb-build-btn">Build embeddings</button>
+                </form>
+
+                <pre id="kb-result" class="kb-result hidden"></pre>
+            </div>
+        </main>
+    </div>
+
+    <script src="vendor/pocketbase.umd.js"></script>
+    <script src="js/api.js?v=7"></script>
+    <script src="js/knowledge.js?v=7"></script>
+</body>
+</html>

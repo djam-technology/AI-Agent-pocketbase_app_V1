@@ -1,0 +1,23 @@
+{
+  "online_enabled": true,
+  "local_models": [
+    {
+      "id": "76fc8c6b-8b94-4a30-af6a-75580221e2de",
+      "display_name": "Qwen 1.5B",
+      "filename": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "enabled": true
+    },
+    {
+      "id": "b8cdd9a2-0bfd-46e1-a1dc-8c1e20d5ed26",
+      "display_name": "Qwen 2.5-0.5B",
+      "filename": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "enabled": true
+    },
+    {
+      "id": "7dd34ff7-5d0a-4753-b1f6-62f732be570b",
+      "display_name": "Tiny-llama 1.1b",
+      "filename": "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+      "enabled": true
+    }
+  ]
+}
