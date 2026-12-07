@@ -8,8 +8,20 @@
     "use strict";
 
     const pb = new PocketBase(window.location.origin);
-    const AI_SERVICE_URL =
-        window.AI_SERVICE_URL || "http://127.0.0.1:8001";
+    // Same host as the page (localhost, LAN IP, or domain), FastAPI port 8001.
+    // Set window.AI_SERVICE_URL before this script to override, including https proxies.
+    function defaultAiServiceUrl() {
+        if (window.AI_SERVICE_URL) {
+            return String(window.AI_SERVICE_URL).replace(/\/$/, "");
+        }
+        const host = window.location.hostname;
+        if (!host) {
+            return "http://127.0.0.1:8001";
+        }
+        const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+        return protocol + "//" + host + ":8001";
+    }
+    const AI_SERVICE_URL = defaultAiServiceUrl();
 
     function requireAuth() {
         if (!pb.authStore.isValid) {
@@ -175,6 +187,30 @@
         return clearHistory(sessionId);
     }
 
+    async function renameSession(sessionId, name) {
+        const uid = currentUserId();
+        const rows = await pb.collection("chathistory").getFullList({
+            filter: pb.filter("user = {:uid} && session_id = {:sid}", {
+                uid: uid,
+                sid: sessionId,
+            }),
+        });
+        for (const row of rows) {
+            await pb.collection("chathistory").update(row.id, { session_name: name });
+        }
+    }
+
+    async function deleteAllChats() {
+        const uid = currentUserId();
+        const rows = await pb.collection("chathistory").getFullList({
+            filter: pb.filter("user = {:uid}", { uid: uid }),
+        });
+        for (const row of rows) {
+            await pb.collection("chathistory").delete(row.id);
+        }
+        return rows.length;
+    }
+
     // Chat / RAG / KB build -- FastAPI sidecar (requires Authorization).
     async function sendMessage(sessionId, message, sessionName, options) {
         const opts = options || {};
@@ -205,12 +241,192 @@
         return res.reply;
     }
 
+    async function listHistoryRecords(sessionId) {
+        const uid = currentUserId();
+        return pb.collection("chathistory").getFullList({
+            filter: pb.filter("user = {:uid} && session_id = {:sid}", {
+                uid: uid,
+                sid: sessionId,
+            }),
+            sort: "created",
+        });
+    }
+
+    async function deleteHistoryRecord(recordId) {
+        await pb.collection("chathistory").delete(recordId);
+    }
+
+    // Streaming chat. The server stores the user row and the assistant row.
+    // onDelta(textSoFar) is called as tokens arrive. Pass options.signal to stop.
+    async function streamMessage(sessionId, message, sessionName, options) {
+        const opts = options || {};
+        const text = message || "";
+        let content = text;
+        if (opts.imageDataUrl) {
+            content = [
+                { type: "text", text: text || "Describe this image." },
+                { type: "image_url", image_url: { url: opts.imageDataUrl } },
+            ];
+        }
+        const body = {
+            messages: [{ role: "user", content: content }],
+            stream: true,
+            session_id: sessionId,
+            rag: !!opts.rag,
+            rag_top_k: opts.rag_top_k || 5,
+            provider: opts.provider === "local" ? "local" : "online",
+        };
+        if (sessionName) {
+            body.session_name = sessionName;
+        }
+        if (opts.company) {
+            body.company = opts.company;
+        }
+        if (opts.topic) {
+            body.topic = opts.topic;
+        }
+        if (body.provider === "local" && opts.local_model_id) {
+            body.local_model_id = opts.local_model_id;
+        }
+        const res = await fetch(AI_SERVICE_URL + "/v1/chat/completions", {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(body),
+            signal: opts.signal,
+        });
+        if (!res.ok) {
+            const errText = await res.text();
+            let detail = errText;
+            try {
+                const parsed = JSON.parse(errText);
+                detail = parsed.detail || parsed.message || errText;
+            } catch (_err) {
+                detail = errText;
+            }
+            const err = new Error(detail || "AI service error " + res.status);
+            err.status = res.status;
+            throw err;
+        }
+        if (!res.body) {
+            throw new Error("Streaming is not available in this browser.");
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let full = "";
+        while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) {
+                break;
+            }
+            buffer += decoder.decode(chunk.value, { stream: true });
+            const blocks = buffer.split("\n\n");
+            buffer = blocks.pop() || "";
+            for (const block of blocks) {
+                const line = block.split("\n").find(function (item) {
+                    return item.indexOf("data:") === 0;
+                });
+                if (!line) {
+                    continue;
+                }
+                const raw = line.slice(5).trim();
+                if (!raw || raw === "[DONE]") {
+                    continue;
+                }
+                let parsed;
+                try {
+                    parsed = JSON.parse(raw);
+                } catch (_err) {
+                    continue;
+                }
+                if (parsed.error) {
+                    const streamErr = new Error(parsed.error.message || "Stream error");
+                    streamErr.partial = full;
+                    throw streamErr;
+                }
+                const delta =
+                    parsed.choices &&
+                    parsed.choices[0] &&
+                    parsed.choices[0].delta &&
+                    parsed.choices[0].delta.content;
+                if (delta) {
+                    full += delta;
+                    if (opts.onDelta) {
+                        opts.onDelta(full);
+                    }
+                }
+            }
+        }
+        return full;
+    }
+
+    async function uploadMmproj(modelId, file) {
+        const form = new FormData();
+        form.append("file", file);
+        return aiFetch("/settings/models/local/" + encodeURIComponent(modelId) + "/mmproj", {
+            method: "POST",
+            body: form,
+        });
+    }
+
+    async function clearMmproj(modelId) {
+        return aiFetch("/settings/models/local/" + encodeURIComponent(modelId) + "/mmproj", {
+            method: "DELETE",
+        });
+    }
+
     async function listChatModels() {
         return aiFetch("/models", { method: "GET" });
     }
 
     async function getSettingsModels() {
         return aiFetch("/settings/models", { method: "GET" });
+    }
+
+    async function listOpenRouterKeys() {
+        return aiFetch("/settings/openrouter", { method: "GET" });
+    }
+
+    async function addOpenRouterKey(name, apiKey) {
+        return aiFetch("/settings/openrouter", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: name, api_key: apiKey }),
+        });
+    }
+
+    async function setOpenRouterKeyActive(keyId, active) {
+        return aiFetch("/settings/openrouter/" + encodeURIComponent(keyId) + "/active", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ active: !!active }),
+        });
+    }
+
+    async function getOpenRouterModel() {
+        return aiFetch("/settings/openrouter/model", { method: "GET" });
+    }
+
+    async function saveOpenRouterModel(model) {
+        return aiFetch("/settings/openrouter/model", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: model }),
+        });
+    }
+
+    async function saveOpenRouterEmbeddingModel(embeddingModel) {
+        return aiFetch("/settings/openrouter/model", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ embedding_model: embeddingModel }),
+        });
+    }
+
+    async function deleteOpenRouterKey(keyId) {
+        return aiFetch("/settings/openrouter/" + encodeURIComponent(keyId), {
+            method: "DELETE",
+        });
     }
 
     async function setOnlineModelsEnabled(enabled) {
@@ -553,10 +769,24 @@
         loadHistory: loadHistory,
         clearHistory: clearHistory,
         deleteSession: deleteSession,
+        renameSession: renameSession,
+        deleteAllChats: deleteAllChats,
         sendMessage: sendMessage,
+        streamMessage: streamMessage,
+        listHistoryRecords: listHistoryRecords,
+        deleteHistoryRecord: deleteHistoryRecord,
+        uploadMmproj: uploadMmproj,
+        clearMmproj: clearMmproj,
         listChatModels: listChatModels,
         getSettingsModels: getSettingsModels,
         setOnlineModelsEnabled: setOnlineModelsEnabled,
+        listOpenRouterKeys: listOpenRouterKeys,
+        addOpenRouterKey: addOpenRouterKey,
+        setOpenRouterKeyActive: setOpenRouterKeyActive,
+        deleteOpenRouterKey: deleteOpenRouterKey,
+        getOpenRouterModel: getOpenRouterModel,
+        saveOpenRouterModel: saveOpenRouterModel,
+        saveOpenRouterEmbeddingModel: saveOpenRouterEmbeddingModel,
         addLocalModel: addLocalModel,
         updateLocalModel: updateLocalModel,
         deleteLocalModel: deleteLocalModel,

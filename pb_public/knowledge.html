@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Knowledge - AI Chat Assistant</title>
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=18" />
 </head>
 <body>
     <div class="layout">
@@ -24,84 +24,97 @@
 
         <main class="main">
             <div class="settings-content">
-                <h1>Browse knowledge bases</h1>
-                <p style="color: var(--text-muted)">
-                    Select a company/topic pair built from your documents to see its documents and chunk count.
-                </p>
+                <header class="settings-page-head">
+                    <h1>Knowledge</h1>
+                    <p>Documents and embeddings used by RAG in chat.</p>
+                </header>
 
-                <div id="browse-status" class="hidden"></div>
-
-                <div class="kb-browse-row">
-                    <select class="text-input" id="kb-select">
-                        <option value="">Select a knowledge base...</option>
-                    </select>
-                    <button type="button" class="btn" id="kb-refresh-btn">Refresh</button>
-                </div>
-
-                <div id="kb-details" class="kb-details hidden">
-                    <div class="kb-details-summary" id="kb-details-summary"></div>
-                    <div id="kb-details-docs"></div>
-                </div>
-
-                <hr class="section-divider" />
-
-                <h1>Build a knowledge base</h1>
-                <p style="color: var(--text-muted)">
-                    Upload a document (pdf, docx, xlsx, txt, json). Chunks and embeddings are stored
-                    in PocketBase, tagged by company and topic so chat can filter them with RAG.
-                    Local embeddings are selected by default; the first use may download the model.
-                    Online embeddings use OpenRouter and require a valid API key.
-                </p>
-
-                <div id="kb-status" class="hidden"></div>
-
-                <form id="kb-form" class="kb-form">
-                    <div class="form-group">
-                        <label for="kb-file">Source file</label>
-                        <input class="text-input" type="file" id="kb-file" required />
+                <section class="settings-section" aria-labelledby="kb-browse">
+                    <h2 id="kb-browse">Browse</h2>
+                    <div class="settings-card">
+                        <div class="settings-sub">
+                            <h3>Existing bases</h3>
+                            <p class="settings-hint">Each base is a company and topic pair. Select one to see its documents and chunk count.</p>
+                            <div id="browse-status" class="hidden"></div>
+                            <div class="kb-browse-row">
+                                <select class="text-input" id="kb-select">
+                                    <option value="">Select a knowledge base...</option>
+                                </select>
+                                <button type="button" class="btn" id="kb-refresh-btn">Refresh</button>
+                            </div>
+                            <div id="kb-details" class="kb-details hidden">
+                                <div class="kb-details-summary" id="kb-details-summary"></div>
+                                <div id="kb-details-docs"></div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="kb-company">Company</label>
-                        <input class="text-input" type="text" id="kb-company" required />
-                    </div>
-                    <div class="form-group">
-                        <label for="kb-topic">Topic</label>
-                        <input class="text-input" type="text" id="kb-topic" required />
-                    </div>
-                    <div class="form-group">
-                        <label for="kb-description">Description (optional)</label>
-                        <input class="text-input" type="text" id="kb-description" />
-                    </div>
-                    <div class="form-group">
-                        <label for="kb-embedding-provider">Embedding provider</label>
-                        <select class="text-input" id="kb-embedding-provider">
-                            <option value="local" selected>Local (default)</option>
-                            <option value="online">Online (OpenRouter)</option>
-                        </select>
-                    </div>
-                    <div class="form-group" id="kb-local-embedding-model-group">
-                        <label for="kb-local-embedding-model">Local embedding model</label>
-                        <select class="text-input" id="kb-local-embedding-model">
-                            <option value="intfloat/multilingual-e5-small" selected>
-                                Multilingual E5 Small (recommended)
-                            </option>
-                            <option value="TaylorAI/bge-micro-v2">BGE Micro v2 (English)</option>
-                        </select>
-                    </div>
-                    <label class="checkbox-row">
-                        <input type="checkbox" id="kb-upload-file" />
-                        Also upload the file into the documents collection
-                    </label>
-                    <button type="submit" class="btn btn-primary" id="kb-build-btn">Build embeddings</button>
-                </form>
+                </section>
 
-                <pre id="kb-result" class="kb-result hidden"></pre>
+                <section class="settings-section" aria-labelledby="kb-build">
+                    <h2 id="kb-build">Build</h2>
+                    <p class="settings-lead">Chunks and embeddings are stored in PocketBase so chat can filter them by company and topic.</p>
+                    <div id="kb-status" class="hidden"></div>
+                    <form id="kb-form" class="settings-card">
+                        <div class="settings-sub">
+                            <h3>Document</h3>
+                            <p class="settings-hint">Accepted files: pdf, docx, xlsx, txt, json.</p>
+                            <div class="settings-grid">
+                                <div class="form-group">
+                                    <label for="kb-file">Source file</label>
+                                    <input class="text-input" type="file" id="kb-file" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="kb-company">Company</label>
+                                    <input class="text-input" type="text" id="kb-company" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="kb-topic">Topic</label>
+                                    <input class="text-input" type="text" id="kb-topic" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="kb-description">Description (optional)</label>
+                                    <input class="text-input" type="text" id="kb-description" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-sub">
+                            <h3>Embeddings</h3>
+                            <p class="settings-hint">Local embeddings are the default. The first use may download the model. Online embeddings use the OpenRouter embedding model from Settings.</p>
+                            <div class="settings-grid">
+                                <div class="form-group">
+                                    <label for="kb-embedding-provider">Embedding provider</label>
+                                    <select class="text-input" id="kb-embedding-provider">
+                                        <option value="local" selected>Local (default)</option>
+                                        <option value="online">Online (OpenRouter)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" id="kb-local-embedding-model-group">
+                                    <label for="kb-local-embedding-model">Local embedding model</label>
+                                    <select class="text-input" id="kb-local-embedding-model">
+                                        <option value="intfloat/multilingual-e5-small" selected>
+                                            Multilingual E5 Small (recommended)
+                                        </option>
+                                        <option value="TaylorAI/bge-micro-v2">BGE Micro v2 (English)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label class="checkbox-row settings-toggle">
+                                <input type="checkbox" id="kb-upload-file" />
+                                Also upload the file into the documents collection
+                            </label>
+                            <div class="settings-actions">
+                                <button type="submit" class="btn btn-primary" id="kb-build-btn">Build embeddings</button>
+                            </div>
+                        </div>
+                    </form>
+                    <pre id="kb-result" class="kb-result hidden"></pre>
+                </section>
             </div>
         </main>
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
-    <script src="js/api.js?v=7"></script>
-    <script src="js/knowledge.js?v=7"></script>
+    <script src="js/api.js?v=18"></script>
+    <script src="js/knowledge.js?v=9"></script>
 </body>
 </html>

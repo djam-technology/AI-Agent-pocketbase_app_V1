@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Llama Chat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="login-view" class="login-view">
+    <form id="login-form" class="login-card">
+      <h1>Llama Chat</h1>
+      <p class="muted">Sign in with your PocketBase account.</p>
+      <label>Email <input id="email" type="email" autocomplete="username" required /></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required /></label>
+      <button type="submit">Sign in</button>
+      <p id="login-error" class="error hidden"></p>
+    </form>
+  </div>
+
+  <div id="app-view" class="app hidden">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <strong>Chats</strong>
+        <button id="new-chat" type="button">New</button>
+      </div>
+      <ul id="sessions"></ul>
+      <div class="sidebar-foot">
+        <a href="../knowledge.html">Knowledge</a>
+        <a href="../settings.html">Settings</a>
+        <button id="logout" type="button">Log out</button>
+      </div>
+    </aside>
+    <main class="chat">
+      <header class="toolbar">
+        <select id="model"></select>
+        <label class="check"><input id="rag" type="checkbox" /> RAG</label>
+        <select id="topic" disabled></select>
+        <label class="check mmproj">
+          mmproj
+          <input id="mmproj" type="file" accept=".gguf" />
+        </label>
+        <span id="vision-flag" class="pill hidden">vision</span>
+      </header>
+      <div id="messages" class="messages"></div>
+      <form id="composer" class="composer">
+        <div id="preview" class="preview hidden"></div>
+        <div class="composer-row">
+          <label class="attach" title="Attach an image for SmolVLM">
+            Image
+            <input id="image" type="file" accept="image/*" />
+          </label>
+          <textarea id="input" rows="2" placeholder="Message" required></textarea>
+          <button id="send" type="submit">Send</button>
+        </div>
+        <p id="chat-error" class="error hidden"></p>
+      </form>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

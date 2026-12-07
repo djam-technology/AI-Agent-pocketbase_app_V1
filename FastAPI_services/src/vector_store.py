@@ -103,7 +103,10 @@ class VectorStore:
             file_path = os.path.join(folder_path, filename)
             if not os.path.isfile(file_path):
                 continue
-            docs.extend(self._extract_file(file_path))
+            try:
+                docs.extend(self._extract_file(file_path))
+            except Exception as exc:  # noqa: BLE001 - skip one bad file in a folder
+                logger.warning("Error loading %s: %s", filename, exc)
         return docs
 
     def _extract_file(self, file_path: str) -> list[Document]:
@@ -114,18 +117,7 @@ class VectorStore:
 
         try:
             if lower.endswith(".pdf"):
-                from pypdf import PdfReader
-
-                reader = PdfReader(file_path)
-                for i, page in enumerate(reader.pages):
-                    text = page.extract_text() or ""
-                    if text.strip():
-                        docs.append(
-                            {
-                                "page_content": text,
-                                "metadata": {"source": filename, "page": i + 1, "type": "pdf"},
-                            }
-                        )
+                docs.extend(self._extract_pdf(file_path, filename))
 
             elif lower.endswith(".docx"):
                 from docx import Document as DocxDocument
@@ -221,9 +213,50 @@ class VectorStore:
                                 },
                             }
                         )
-        except Exception as exc:  # noqa: BLE001 - skip unreadable file, keep going
-            logger.warning("Error loading %s: %s", filename, exc)
+        except Exception as exc:  # noqa: BLE001 - caller decides whether to skip or fail
+            raise VectorStoreError(f"Could not read {filename}: {exc}") from exc
 
+        return docs
+
+    def _extract_pdf(self, file_path: str, filename: str) -> list[Document]:
+        """Read PDF text with PyMuPDF, then pypdf if that library is unavailable."""
+        pages = self._extract_pdf_pymupdf(file_path, filename)
+        if pages:
+            return pages
+        return self._extract_pdf_pypdf(file_path, filename)
+
+    def _extract_pdf_pymupdf(self, file_path: str, filename: str) -> list[Document]:
+        try:
+            import pymupdf
+        except ImportError:
+            return []
+        docs: list[Document] = []
+        with pymupdf.open(file_path) as document:
+            for index, page in enumerate(document):
+                text = page.get_text("text") or ""
+                if text.strip():
+                    docs.append(
+                        {
+                            "page_content": text,
+                            "metadata": {"source": filename, "page": index + 1, "type": "pdf"},
+                        }
+                    )
+        return docs
+
+    def _extract_pdf_pypdf(self, file_path: str, filename: str) -> list[Document]:
+        from pypdf import PdfReader
+
+        docs: list[Document] = []
+        reader = PdfReader(file_path)
+        for index, page in enumerate(reader.pages):
+            text = page.extract_text() or ""
+            if text.strip():
+                docs.append(
+                    {
+                        "page_content": text,
+                        "metadata": {"source": filename, "page": index + 1, "type": "pdf"},
+                    }
+                )
         return docs
 
     # ------------------------------------------------------------------
@@ -340,11 +373,19 @@ class VectorStore:
             "embedding_model": self.embedding_model,
         }
 
+        skipped: list[str] = []
         for file_path in file_paths:
             filename = os.path.basename(file_path)
-            pages = self._extract_file(file_path)
+            try:
+                pages = self._extract_file(file_path)
+            except VectorStoreError as exc:
+                skipped.append(str(exc))
+                continue
             if not pages:
-                logger.info("Skipping %s (no extractable text)", filename)
+                skipped.append(
+                    f"{filename} has no extractable text. "
+                    "A scanned PDF needs a text layer before it can be embedded."
+                )
                 continue
 
             all_chunks: list[Chunk] = []
@@ -390,5 +431,9 @@ class VectorStore:
             summary["chunks"] += len(rows)
             summary["files"].append({"file": filename, "document_id": document_id, "chunks": len(rows)})
             logger.info("Ingested %s -> %d chunk(s)", filename, len(rows))
+
+        if summary["documents"] == 0:
+            detail = " ".join(skipped) or "No supported files were found."
+            raise VectorStoreError(f"Nothing was embedded. {detail}")
 
         return summary

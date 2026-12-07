@@ -275,6 +275,11 @@
 
         try {
             const summary = await App.buildKnowledgeBase(formData);
+            if (!summary.documents || !summary.chunks) {
+                throw new Error(
+                    "Nothing was embedded. The file has no extractable text."
+                );
+            }
             setStatus(
                 statusEl,
                 "Done. Ingested " +

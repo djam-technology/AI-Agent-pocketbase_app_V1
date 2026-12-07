@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 _manager: Optional[LlamaServerManager] = None
 _loaded_model: Optional[Path] = None
+_loaded_mmproj: Optional[Path] = None
 _base_config: Optional[LlamaConfig] = None
 
 
@@ -33,26 +34,29 @@ def _get_base_config() -> LlamaConfig:
     return _base_config
 
 
-def ensure_model(model_path: Path) -> LlamaClient:
+def ensure_model(model_path: Path, mmproj_path: Optional[Path] = None) -> LlamaClient:
     """Start or switch llama-server to ``model_path``, then return a client.
 
-    Restarts only when the process is down or a different GGUF is requested.
+    Restarts when the process is down, the GGUF changes, or the mmproj changes.
+    ``mmproj_path`` is the SmolVLM (or other VLM) projector passed as ``--mmproj``.
     """
-    global _manager, _loaded_model
+    global _manager, _loaded_model, _loaded_mmproj
 
     path = Path(model_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Local model file not found: {path}")
+    projector = Path(mmproj_path).resolve() if mmproj_path is not None else None
 
     with _lock:
         base = _get_base_config()
-        config = base.with_model_path(path)
+        config = base.with_model_path(path, projector)
         config.validate(require_model=True)
 
         need_start = (
             _manager is None
             or _loaded_model is None
             or _loaded_model != path
+            or _loaded_mmproj != projector
             or not _manager.is_reachable()
         )
 
@@ -69,9 +73,15 @@ def ensure_model(model_path: Path) -> LlamaClient:
             except LlamaServerError:
                 _manager = None
                 _loaded_model = None
+                _loaded_mmproj = None
                 raise
             _loaded_model = path
-            logger.info("Local llama-server loaded model %s", path.name)
+            _loaded_mmproj = projector
+            logger.info(
+                "Local llama-server loaded model %s mmproj=%s",
+                path.name,
+                projector.name if projector else "none",
+            )
         else:
             # Keep manager config in sync for client settings.
             assert _manager is not None
@@ -83,7 +93,7 @@ def ensure_model(model_path: Path) -> LlamaClient:
 
 def stop_runtime() -> None:
     """Stop the managed llama-server (app shutdown)."""
-    global _manager, _loaded_model
+    global _manager, _loaded_model, _loaded_mmproj
     with _lock:
         if _manager is not None:
             try:
@@ -93,3 +103,4 @@ def stop_runtime() -> None:
                 logger.warning("Error stopping llama-server on shutdown: %s", exc)
             _manager = None
             _loaded_model = None
+            _loaded_mmproj = None

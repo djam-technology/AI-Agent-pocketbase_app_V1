@@ -6,7 +6,9 @@ so you can swap cloud vs local LLM in ``ChatSession`` with one constructor chang
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Iterator
 from typing import Any, Optional
 
 import requests
@@ -16,7 +18,7 @@ from .llama_utils import extract_assistant_text
 
 logger = logging.getLogger(__name__)
 
-Message = dict[str, str]
+Message = dict[str, Any]
 
 
 class LlamaClient:
@@ -35,6 +37,23 @@ class LlamaClient:
         self.max_tokens = max_tokens
         self._timeout = timeout
         logger.info("LlamaClient initialized (base_url=%s)", self.base_url)
+
+    def _payload(
+        self,
+        messages: list[Message],
+        *,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        stream: bool = False,
+    ) -> dict[str, Any]:
+        if not messages:
+            raise LlamaClientError("chat completion requires a non-empty messages list.")
+        return {
+            "messages": messages,
+            "temperature": self.temperature if temperature is None else temperature,
+            "max_tokens": self.max_tokens if max_tokens is None else max_tokens,
+            "stream": stream,
+        }
 
     @classmethod
     def from_config(cls, config: Any) -> "LlamaClient":
@@ -58,14 +77,7 @@ class LlamaClient:
         max_tokens: Optional[int] = None,
     ) -> dict[str, Any]:
         """Return the full JSON body from llama-server."""
-        if not messages:
-            raise LlamaClientError("chat_completion() requires a non-empty messages list.")
-
-        payload = {
-            "messages": messages,
-            "temperature": self.temperature if temperature is None else temperature,
-            "max_tokens": self.max_tokens if max_tokens is None else max_tokens,
-        }
+        payload = self._payload(messages, temperature=temperature, max_tokens=max_tokens)
 
         try:
             response = requests.post(
@@ -107,3 +119,39 @@ class LlamaClient:
         message = data["choices"][0]["message"]
         text, note = extract_assistant_text(message)
         return text, data, note
+
+    def stream_deltas(self, messages: list[Message]) -> Iterator[str]:
+        """Yield assistant text deltas from an OpenAI-style SSE stream."""
+        payload = self._payload(messages, stream=True)
+        try:
+            response = requests.post(
+                self.chat_completions_url,
+                json=payload,
+                timeout=self._timeout,
+                stream=True,
+            )
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            raise LlamaClientError(f"llama-server stream failed: {exc}") from exc
+
+        try:
+            for line in response.iter_lines(decode_unicode=True):
+                if not line:
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                data = line[len("data:") :].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = (choices[0].get("delta") or {}).get("content")
+                if delta:
+                    yield str(delta)
+        finally:
+            response.close()

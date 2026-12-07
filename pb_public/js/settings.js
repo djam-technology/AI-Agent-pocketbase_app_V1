@@ -7,11 +7,23 @@
 
     const userLabelEl = document.getElementById("user-label");
     const statusEl = document.getElementById("settings-status");
+    const deleteAllChatsBtn = document.getElementById("delete-all-chats");
     const profileStatusEl = document.getElementById("profile-status");
     const modelsStatusEl = document.getElementById("models-status");
-    const rowsEl = document.getElementById("session-rows");
     const localModelRowsEl = document.getElementById("local-model-rows");
     const onlineEnabledCheckbox = document.getElementById("online-models-enabled");
+    const openRouterForm = document.getElementById("openrouter-key-form");
+    const openRouterNameInput = document.getElementById("openrouter-key-name");
+    const openRouterKeyInput = document.getElementById("openrouter-api-key");
+    const openRouterList = document.getElementById("openrouter-key-list");
+    const openRouterModelForm = document.getElementById("openrouter-model-form");
+    const openRouterEmbeddingForm = document.getElementById("openrouter-embedding-form");
+    const openRouterModelStatus = document.getElementById("openrouter-model-status");
+    const openRouterEmbeddingStatus = document.getElementById("openrouter-embedding-status");
+    const openRouterModelSave = document.getElementById("openrouter-model-save");
+    const openRouterEmbeddingSave = document.getElementById("openrouter-embedding-save");
+    const openRouterModelInput = document.getElementById("openrouter-model");
+    const openRouterEmbeddingInput = document.getElementById("openrouter-embedding-model");
     const addLocalModelForm = document.getElementById("add-local-model-form");
     const localModelNameInput = document.getElementById("local-model-name");
     const localModelFileInput = document.getElementById("local-model-file");
@@ -28,6 +40,10 @@
     const passwordInput = document.getElementById("profile-password");
     const passwordConfirmInput = document.getElementById("profile-password-confirm");
     const profileSaveBtn = document.getElementById("profile-save-btn");
+    const profileSaveStatus = document.getElementById("profile-save-status");
+    const openRouterKeyStatus = document.getElementById("openrouter-key-status");
+    const openRouterKeySave = document.getElementById("openrouter-key-save");
+    const localModelStatus = document.getElementById("local-model-status");
 
     userLabelEl.textContent = App.currentUserLabel();
     logoutBtn.addEventListener("click", App.logout);
@@ -45,6 +61,21 @@
 
     function clearStatus(el) {
         el.innerHTML = "";
+    }
+
+    function showInlineStatus(el, message, isError) {
+        el.textContent = message || "";
+        el.classList.toggle("is-ok", !!message && !isError);
+        el.classList.toggle("is-error", !!message && !!isError);
+    }
+
+    function flashButton(button, doneLabel, idleLabel) {
+        button.textContent = doneLabel;
+        window.setTimeout(function () {
+            if (button.textContent === doneLabel) {
+                button.textContent = idleLabel;
+            }
+        }, 2000);
     }
 
     function fillProfileForm(user) {
@@ -94,6 +125,7 @@
     profileForm.addEventListener("submit", async function (e) {
         e.preventDefault();
         clearStatus(profileStatusEl);
+        showInlineStatus(profileSaveStatus, "", false);
 
         const fullname = fullnameInput.value.trim();
         const email = emailInput.value.trim();
@@ -102,16 +134,16 @@
         const oldPassword = oldPasswordInput.value;
 
         if (!fullname || !email) {
-            showStatus(profileStatusEl, "Full name and email are required.", true);
+            showInlineStatus(profileSaveStatus, "Full name and email are required.", true);
             return;
         }
         if (password || passwordConfirm || oldPassword) {
             if (!oldPassword) {
-                showStatus(profileStatusEl, "Enter your current password to set a new one.", true);
+                showInlineStatus(profileSaveStatus, "Enter your current password to set a new one.", true);
                 return;
             }
             if (!password || password !== passwordConfirm) {
-                showStatus(profileStatusEl, "New password and confirmation must match.", true);
+                showInlineStatus(profileSaveStatus, "New password and confirmation must match.", true);
                 return;
             }
         }
@@ -130,114 +162,116 @@
         }
 
         profileSaveBtn.disabled = true;
+        profileSaveBtn.textContent = "Saving...";
         try {
             await App.updateProfile(fields);
             oldPasswordInput.value = "";
             passwordInput.value = "";
             passwordConfirmInput.value = "";
             userLabelEl.textContent = App.currentUserLabel();
-            showStatus(profileStatusEl, "Profile saved.", false);
+            flashButton(profileSaveBtn, "Saved", "Save profile");
+            showInlineStatus(profileSaveStatus, "Profile saved.", false);
         } catch (err) {
-            showStatus(profileStatusEl, "Failed to save profile: " + App.errorMessage(err), true);
+            profileSaveBtn.textContent = "Save profile";
+            showInlineStatus(profileSaveStatus, "Failed to save profile: " + App.errorMessage(err), true);
         } finally {
             profileSaveBtn.disabled = false;
         }
     });
 
-    async function refresh() {
-        clearStatus(statusEl);
-        rowsEl.innerHTML = "";
-
-        let sessions;
-        try {
-            sessions = await App.listSessions();
-        } catch (err) {
-            showStatus(statusEl, "Failed to load sessions: " + App.errorMessage(err), true);
-            return;
-        }
-
-        if (sessions.length === 0) {
-            rowsEl.innerHTML = '<p style="color: var(--text-muted)">No chat sessions yet.</p>';
-            return;
-        }
-
-        for (const session of sessions) {
-            rowsEl.appendChild(buildSessionRow(session));
-        }
-    }
-
-    function buildSessionRow(session) {
-        const row = document.createElement("div");
-        row.className = "session-row";
-
-        const info = document.createElement("div");
-        info.className = "session-info";
-        const nameEl = document.createElement("div");
-        nameEl.className = "session-name";
-        nameEl.textContent = session.name;
-        const idEl = document.createElement("div");
-        idEl.className = "session-id";
-        idEl.textContent = session.session_id;
-        info.appendChild(nameEl);
-        info.appendChild(idEl);
-
-        const actions = document.createElement("div");
-        actions.className = "session-actions";
-
-        const clearBtn = document.createElement("button");
-        clearBtn.className = "btn btn-warning";
-        clearBtn.textContent = "Clear History";
-        clearBtn.addEventListener("click", () => onClearHistory(session));
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.className = "btn btn-danger";
-        deleteBtn.textContent = "Delete Chat";
-        deleteBtn.addEventListener("click", () => onDeleteSession(session));
-
-        actions.appendChild(clearBtn);
-        actions.appendChild(deleteBtn);
-
-        row.appendChild(info);
-        row.appendChild(actions);
-        return row;
-    }
-
-    async function onClearHistory(session) {
+    deleteAllChatsBtn.addEventListener("click", async function () {
         const confirmed = window.confirm(
-            'Clear all messages in "' + session.name + '"? The session stays in your list, but its history is gone.'
+            "Delete all of your chats? This cannot be undone."
         );
         if (!confirmed) {
             return;
         }
-
+        deleteAllChatsBtn.disabled = true;
         try {
-            await App.clearHistory(session.session_id);
-            showStatus(statusEl, 'History cleared for "' + session.name + '".', false);
-            await refresh();
+            const count = await App.deleteAllChats();
+            showStatus(statusEl, "Deleted " + count + " message(s) from all chats.", false);
         } catch (err) {
-            showStatus(statusEl, "Failed to clear history: " + App.errorMessage(err), true);
+            showStatus(statusEl, "Failed to delete chats: " + App.errorMessage(err), true);
+        } finally {
+            deleteAllChatsBtn.disabled = false;
+        }
+    });
+
+    function renderOpenRouterKeys(keys) {
+        openRouterList.innerHTML = "";
+        if (!keys.length) {
+            openRouterList.innerHTML = '<p style="color: var(--text-muted)">No OpenRouter keys yet.</p>';
+            return;
+        }
+        for (const key of keys) {
+            const row = document.createElement("div");
+            row.className = "session-row";
+            const info = document.createElement("div");
+            info.className = "session-info";
+            const name = document.createElement("div");
+            name.className = "session-name";
+            name.textContent = key.name + (key.active ? " (active)" : " (inactive)");
+            info.appendChild(name);
+            const actions = document.createElement("div");
+            actions.className = "session-actions";
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "btn";
+            toggle.textContent = key.active ? "Deactivate" : "Activate";
+            toggle.addEventListener("click", async function () {
+                try {
+                    const data = await App.setOpenRouterKeyActive(key.id, !key.active);
+                    renderOpenRouterKeys(data.keys || []);
+                } catch (err) {
+                    showStatus(modelsStatusEl, "Could not update the key: " + App.errorMessage(err), true);
+                }
+            });
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "btn btn-danger";
+            remove.textContent = "Delete";
+            remove.addEventListener("click", async function () {
+                if (!window.confirm('Delete the key "' + key.name + '"?')) {
+                    return;
+                }
+                try {
+                    const data = await App.deleteOpenRouterKey(key.id);
+                    renderOpenRouterKeys(data.keys || []);
+                } catch (err) {
+                    showStatus(modelsStatusEl, "Could not delete the key: " + App.errorMessage(err), true);
+                }
+            });
+            actions.appendChild(toggle);
+            actions.appendChild(remove);
+            row.appendChild(info);
+            row.appendChild(actions);
+            openRouterList.appendChild(row);
         }
     }
 
-    async function onDeleteSession(session) {
-        const confirmed = window.confirm(
-            'Delete the chat "' + session.name + '" entirely? This cannot be undone.'
-        );
-        if (!confirmed) {
-            return;
-        }
-
+    async function refreshOpenRouterStatus() {
         try {
-            await App.deleteSession(session.session_id);
-            showStatus(statusEl, 'Chat "' + session.name + '" deleted.', false);
-            await refresh();
+            const data = await App.listOpenRouterKeys();
+            renderOpenRouterKeys(data.keys || []);
         } catch (err) {
-            showStatus(statusEl, "Failed to delete chat: " + App.errorMessage(err), true);
+            openRouterList.textContent = "Could not load keys: " + App.errorMessage(err);
+        }
+        try {
+            const model = await App.getOpenRouterModel();
+            if (model && model.model) {
+                openRouterModelInput.value = model.model;
+            }
+            if (model && model.embedding_model) {
+                openRouterEmbeddingInput.value = model.embedding_model;
+            }
+        } catch (err) {
+            showStatus(modelsStatusEl, "Could not load the online model: " + App.errorMessage(err), true);
         }
     }
 
     async function loadModelsSettings() {
         clearStatus(modelsStatusEl);
+        refreshOpenRouterStatus();
         try {
             const data = await App.getSettingsModels();
             onlineEnabledCheckbox.checked = !!(data.online && data.online.enabled);
@@ -276,7 +310,10 @@
 
         const fileEl = document.createElement("div");
         fileEl.className = "session-id";
-        fileEl.textContent = model.filename;
+        const projector = model.mmproj_filename
+            ? "Vision configured: " + model.mmproj_filename
+            : "Vision: not configured";
+        fileEl.textContent = model.filename + " · " + projector;
 
         info.appendChild(nameInput);
         info.appendChild(fileEl);
@@ -291,25 +328,38 @@
         enabledCb.checked = !!model.enabled;
         enabledLabel.appendChild(enabledCb);
         enabledLabel.appendChild(document.createTextNode(" Show in chat"));
-
-        const saveBtn = document.createElement("button");
-        saveBtn.className = "btn btn-primary";
-        saveBtn.type = "button";
-        saveBtn.textContent = "Save";
-        saveBtn.addEventListener("click", async function () {
+        enabledCb.addEventListener("change", async function () {
             clearStatus(modelsStatusEl);
-            saveBtn.disabled = true;
+            enabledCb.disabled = true;
             try {
-                await App.updateLocalModel(model.id, {
-                    display_name: nameInput.value.trim(),
-                    enabled: enabledCb.checked,
-                });
-                showStatus(modelsStatusEl, "Local model updated.", false);
-                await loadModelsSettings();
+                await App.updateLocalModel(model.id, { enabled: enabledCb.checked });
+                showStatus(
+                    modelsStatusEl,
+                    enabledCb.checked
+                        ? model.display_name + " is shown in chat."
+                        : model.display_name + " is hidden from chat.",
+                    false
+                );
             } catch (err) {
                 showStatus(modelsStatusEl, "Update failed: " + App.errorMessage(err), true);
+                enabledCb.checked = !enabledCb.checked;
             } finally {
-                saveBtn.disabled = false;
+                enabledCb.disabled = false;
+            }
+        });
+        nameInput.addEventListener("blur", async function () {
+            const next = nameInput.value.trim();
+            if (!next || next === model.display_name) {
+                nameInput.value = model.display_name;
+                return;
+            }
+            try {
+                await App.updateLocalModel(model.id, { display_name: next });
+                showStatus(modelsStatusEl, "Renamed to " + next + ".", false);
+                await loadModelsSettings();
+            } catch (err) {
+                showStatus(modelsStatusEl, "Rename failed: " + App.errorMessage(err), true);
+                nameInput.value = model.display_name;
             }
         });
 
@@ -336,14 +386,154 @@
             }
         });
 
+        const mmprojInput = document.createElement("input");
+        mmprojInput.type = "file";
+        mmprojInput.accept = ".gguf";
+        mmprojInput.hidden = true;
+        const mmprojBtn = document.createElement("button");
+        mmprojBtn.className = "btn";
+        mmprojBtn.type = "button";
+        mmprojBtn.textContent = model.mmproj_filename ? "Replace mmproj" : "Add mmproj";
+        mmprojBtn.addEventListener("click", function () {
+            mmprojInput.click();
+        });
+        mmprojInput.addEventListener("change", async function () {
+            const file = mmprojInput.files && mmprojInput.files[0];
+            mmprojInput.value = "";
+            if (!file) {
+                return;
+            }
+            clearStatus(modelsStatusEl);
+            mmprojBtn.disabled = true;
+            try {
+                await App.uploadMmproj(model.id, file);
+                showStatus(modelsStatusEl, "Vision projector saved for " + model.display_name + ".", false);
+                await loadModelsSettings();
+            } catch (err) {
+                showStatus(modelsStatusEl, "mmproj upload failed: " + App.errorMessage(err), true);
+                mmprojBtn.disabled = false;
+            }
+        });
+
         actions.appendChild(enabledLabel);
-        actions.appendChild(saveBtn);
+
+        if (model.mmproj_filename) {
+            const removeMmprojBtn = document.createElement("button");
+            removeMmprojBtn.className = "btn";
+            removeMmprojBtn.type = "button";
+            removeMmprojBtn.textContent = "Remove mmproj";
+            removeMmprojBtn.addEventListener("click", async function () {
+                const confirmed = window.confirm(
+                    "Remove the vision projector from \"" + model.display_name + "\"? " +
+                    "The SmolVLM copy in Local_llm/SmolVLMs is kept."
+                );
+                if (!confirmed) {
+                    return;
+                }
+                clearStatus(modelsStatusEl);
+                removeMmprojBtn.disabled = true;
+                try {
+                    await App.clearMmproj(model.id);
+                    showStatus(modelsStatusEl, "Vision projector removed from " + model.display_name + ".", false);
+                    await loadModelsSettings();
+                } catch (err) {
+                    showStatus(modelsStatusEl, "Could not remove mmproj: " + App.errorMessage(err), true);
+                    removeMmprojBtn.disabled = false;
+                }
+            });
+            actions.appendChild(removeMmprojBtn);
+        }
+
+        actions.appendChild(mmprojBtn);
+        actions.appendChild(mmprojInput);
         actions.appendChild(deleteBtn);
 
         row.appendChild(info);
         row.appendChild(actions);
         return row;
     }
+
+    openRouterForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const key = openRouterKeyInput.value.trim();
+        const name = openRouterNameInput.value.trim() || "OpenRouter";
+        showInlineStatus(openRouterKeyStatus, "", false);
+        if (!key) {
+            showInlineStatus(openRouterKeyStatus, "Enter an OpenRouter API key.", true);
+            return;
+        }
+        openRouterKeySave.disabled = true;
+        openRouterKeySave.textContent = "Adding...";
+        try {
+            const data = await App.addOpenRouterKey(name, key);
+            openRouterKeyInput.value = "";
+            openRouterNameInput.value = "OpenRouter";
+            flashButton(openRouterKeySave, "Added", "Add key");
+            showInlineStatus(openRouterKeyStatus, "Key added.", false);
+            renderOpenRouterKeys(data.keys || []);
+        } catch (err) {
+            openRouterKeySave.textContent = "Add key";
+            showInlineStatus(openRouterKeyStatus, "Could not save the key: " + App.errorMessage(err), true);
+        } finally {
+            openRouterKeySave.disabled = false;
+        }
+    });
+
+    openRouterModelForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const model = openRouterModelInput.value.trim();
+        showInlineStatus(openRouterModelStatus, "", false);
+        if (!model) {
+            showInlineStatus(openRouterModelStatus, "Enter an OpenRouter chat model id.", true);
+            return;
+        }
+        openRouterModelSave.disabled = true;
+        openRouterModelSave.textContent = "Saving...";
+        try {
+            const saved = await App.saveOpenRouterModel(model);
+            openRouterModelInput.value = saved.model || model;
+            openRouterModelSave.textContent = "Saved";
+            showInlineStatus(openRouterModelStatus, "Saved as OPENROUTER_MODEL.", false);
+        } catch (err) {
+            openRouterModelSave.textContent = "Save chat model";
+            showInlineStatus(openRouterModelStatus, App.errorMessage(err), true);
+        } finally {
+            openRouterModelSave.disabled = false;
+            window.setTimeout(function () {
+                if (openRouterModelSave.textContent === "Saved") {
+                    openRouterModelSave.textContent = "Save chat model";
+                }
+            }, 2000);
+        }
+    });
+
+    openRouterEmbeddingForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const embeddingModel = openRouterEmbeddingInput.value.trim();
+        showInlineStatus(openRouterEmbeddingStatus, "", false);
+        if (!embeddingModel) {
+            showInlineStatus(openRouterEmbeddingStatus, "Enter an OpenRouter embedding model id.", true);
+            return;
+        }
+        openRouterEmbeddingSave.disabled = true;
+        openRouterEmbeddingSave.textContent = "Saving...";
+        try {
+            const saved = await App.saveOpenRouterEmbeddingModel(embeddingModel);
+            openRouterEmbeddingInput.value = saved.embedding_model || embeddingModel;
+            openRouterEmbeddingSave.textContent = "Saved";
+            showInlineStatus(openRouterEmbeddingStatus, "Saved as OPENROUTER_EMBEDDING_MODEL.", false);
+        } catch (err) {
+            openRouterEmbeddingSave.textContent = "Save embedding model";
+            showInlineStatus(openRouterEmbeddingStatus, App.errorMessage(err), true);
+        } finally {
+            openRouterEmbeddingSave.disabled = false;
+            window.setTimeout(function () {
+                if (openRouterEmbeddingSave.textContent === "Saved") {
+                    openRouterEmbeddingSave.textContent = "Save embedding model";
+                }
+            }, 2000);
+        }
+    });
 
     onlineEnabledCheckbox.addEventListener("change", async function () {
         clearStatus(modelsStatusEl);
@@ -367,16 +557,16 @@
 
     addLocalModelForm.addEventListener("submit", async function (e) {
         e.preventDefault();
-        clearStatus(modelsStatusEl);
+        showInlineStatus(localModelStatus, "", false);
 
         const name = localModelNameInput.value.trim();
         const file = localModelFileInput.files && localModelFileInput.files[0];
         if (!name || !file) {
-            showStatus(modelsStatusEl, "Display name and .gguf file are required.", true);
+            showInlineStatus(localModelStatus, "Display name and .gguf file are required.", true);
             return;
         }
         if (!/\.gguf$/i.test(file.name)) {
-            showStatus(modelsStatusEl, "Please upload a .gguf file.", true);
+            showInlineStatus(localModelStatus, "Please upload a .gguf file.", true);
             return;
         }
 
@@ -386,17 +576,17 @@
             await App.addLocalModel(name, file);
             localModelNameInput.value = "";
             localModelFileInput.value = "";
-            showStatus(modelsStatusEl, 'Added local model "' + name + '".', false);
+            flashButton(addLocalModelBtn, "Added", "Add local model");
+            showInlineStatus(localModelStatus, 'Added "' + name + '".', false);
             await loadModelsSettings();
         } catch (err) {
-            showStatus(modelsStatusEl, "Upload failed: " + App.errorMessage(err), true);
+            addLocalModelBtn.textContent = "Add local model";
+            showInlineStatus(localModelStatus, "Upload failed: " + App.errorMessage(err), true);
         } finally {
             addLocalModelBtn.disabled = false;
-            addLocalModelBtn.textContent = "Add local model";
         }
     });
 
     loadProfile();
     loadModelsSettings();
-    refresh();
 })();

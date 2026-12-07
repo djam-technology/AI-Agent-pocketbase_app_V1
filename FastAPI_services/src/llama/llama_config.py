@@ -57,6 +57,7 @@ class LlamaConfig:
     request_timeout_sec: float = 300.0
     temperature: float = 0.2
     max_tokens: Optional[int] = None
+    mmproj_path: Optional[Path] = None
 
     @property
     def bin_dir(self) -> Path:
@@ -140,8 +141,11 @@ class LlamaConfig:
             max_tokens=max_tokens,
         )
 
-    def with_model_path(self, model_path: Path) -> "LlamaConfig":
-        """Return a copy pointing at a different GGUF file."""
+    def with_model_path(
+        self, model_path: Path, mmproj_path: Optional[Path] = None
+    ) -> "LlamaConfig":
+        """Return a copy pointing at a different GGUF file and optional mmproj."""
+        projector = Path(mmproj_path).resolve() if mmproj_path is not None else None
         return LlamaConfig(
             server_bin=self.server_bin,
             model_path=Path(model_path).resolve(),
@@ -151,6 +155,7 @@ class LlamaConfig:
             request_timeout_sec=self.request_timeout_sec,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
+            mmproj_path=projector,
         )
 
     def validate(self, *, require_model: bool = True) -> None:
@@ -173,4 +178,8 @@ class LlamaConfig:
             raise FileNotFoundError(
                 f"Model not found at {self.model_path}. "
                 "Upload a GGUF via Settings or place it under Local_llm/."
+            )
+        if self.mmproj_path is not None and not self.mmproj_path.is_file():
+            raise FileNotFoundError(
+                f"mmproj file not found at {self.mmproj_path}."
             )

@@ -70,18 +70,21 @@ class LlamaServerManager:
             self.stop(also_by_port=False)
 
         cfg = self.config
+        argv = [
+            str(cfg.server_bin),
+            "-m",
+            str(cfg.model_path),
+            "--host",
+            cfg.host,
+            "--port",
+            str(cfg.port),
+        ]
+        if cfg.mmproj_path is not None:
+            argv.extend(["--mmproj", str(cfg.mmproj_path)])
         # DEVNULL avoids pipe-buffer deadlocks when llama-server is chatty.
         try:
             self._process = subprocess.Popen(
-                [
-                    str(cfg.server_bin),
-                    "-m",
-                    str(cfg.model_path),
-                    "--host",
-                    cfg.host,
-                    "--port",
-                    str(cfg.port),
-                ],
+                argv,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 text=True,

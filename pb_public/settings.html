@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Settings - AI Chat Assistant</title>
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=18" />
 </head>
 <body>
     <div class="layout">
@@ -24,103 +24,161 @@
 
         <main class="main">
             <div class="settings-content">
-                <h1>Your profile</h1>
-                <p style="color: var(--text-muted)">
-                    Update the details stored on your users record. Leave password fields blank
-                    to keep your current password.
-                </p>
+                <header class="settings-page-head">
+                    <h1>Settings</h1>
+                    <p>Profile, models, and chat data for this account.</p>
+                </header>
 
-                <div id="profile-status"></div>
+                <section class="settings-section" aria-labelledby="settings-profile">
+                    <h2 id="settings-profile">Profile</h2>
+                    <div id="profile-status"></div>
+                    <form id="profile-form" class="settings-card">
+                        <div class="settings-sub">
+                            <h3>Account</h3>
+                            <p class="settings-hint">These fields are stored on your user record.</p>
+                            <div class="settings-grid">
+                                <div class="form-group">
+                                    <label for="profile-fullname">Full name</label>
+                                    <input class="text-input" type="text" id="profile-fullname" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-email">Email</label>
+                                    <input class="text-input" type="email" id="profile-email" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-company">Company</label>
+                                    <input class="text-input" type="text" id="profile-company" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-role">Role</label>
+                                    <input class="text-input" type="text" id="profile-role" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-phone">Phone</label>
+                                    <input class="text-input" type="text" id="profile-phone" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-sub">
+                            <h3>Password</h3>
+                            <p class="settings-hint">Leave these blank to keep the current password.</p>
+                            <div class="settings-grid">
+                                <div class="form-group">
+                                    <label for="profile-old-password">Current password</label>
+                                    <input class="text-input" type="password" id="profile-old-password" autocomplete="current-password" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-password">New password</label>
+                                    <input class="text-input" type="password" id="profile-password" autocomplete="new-password" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="profile-password-confirm">Confirm new password</label>
+                                    <input class="text-input" type="password" id="profile-password-confirm" autocomplete="new-password" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-actions">
+                            <button type="submit" class="btn btn-primary" id="profile-save-btn">Save profile</button>
+                            <div id="profile-save-status" class="settings-save-status"></div>
+                        </div>
+                    </form>
+                </section>
 
-                <form id="profile-form" class="kb-form">
-                    <div class="form-group">
-                        <label for="profile-fullname">Full name</label>
-                        <input class="text-input" type="text" id="profile-fullname" required />
+                <section class="settings-section" aria-labelledby="settings-models">
+                    <h2 id="settings-models">Models</h2>
+                    <p class="settings-lead">Choose what appears in the chat sidebar. Local files stay under Local_llm/.</p>
+                    <div id="models-status"></div>
+
+                    <div class="settings-card">
+                        <div class="settings-sub">
+                            <h3>OpenRouter keys</h3>
+                            <p class="settings-hint">A new key is stored on the server and is not shown again. Activate one key to use it for chat.</p>
+                            <form id="openrouter-key-form" class="settings-inline-form">
+                                <div class="form-group">
+                                    <label for="openrouter-key-name">Name</label>
+                                    <input class="text-input" type="text" id="openrouter-key-name" value="OpenRouter" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="openrouter-api-key">API key</label>
+                                    <input class="text-input" type="password" id="openrouter-api-key" autocomplete="off" placeholder="sk-or-..." />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="openrouter-key-save">Add key</button>
+                            </form>
+                            <div id="openrouter-key-status" class="settings-save-status"></div>
+                            <div id="openrouter-key-list" class="settings-list"></div>
+                        </div>
+
+                        <div class="settings-sub">
+                            <h3>Chat model</h3>
+                            <p class="settings-hint">Checked against OpenRouter’s chat models, then saved as OPENROUTER_MODEL. Latest free models: <a href="https://openrouter.ai/models?order=newest&amp;variant=free" target="_blank" rel="noopener noreferrer">openrouter.ai/models</a></p>
+                            <form id="openrouter-model-form" class="settings-inline-form">
+                                <div class="form-group settings-grow">
+                                    <label for="openrouter-model">Chat model id</label>
+                                    <input class="text-input" type="text" id="openrouter-model" placeholder="google/gemini-2.5-flash" spellcheck="false" />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="openrouter-model-save">Save chat model</button>
+                            </form>
+                            <div id="openrouter-model-status" class="settings-save-status"></div>
+                            <label class="checkbox-row settings-toggle">
+                                <input type="checkbox" id="online-models-enabled" />
+                                Show Online Models in chat
+                            </label>
+                        </div>
+                        <div class="settings-sub">
+                            <h3>Embedding model</h3>
+                            <p class="settings-hint">Checked against OpenRouter’s embedding models, then saved as OPENROUTER_EMBEDDING_MODEL. Latest free embedding models: <a href="https://openrouter.ai/models?order=newest&amp;variant=free&amp;output_modalities=embeddings" target="_blank" rel="noopener noreferrer">embeddings</a></p>
+                            <form id="openrouter-embedding-form" class="settings-inline-form">
+                                <div class="form-group settings-grow">
+                                    <label for="openrouter-embedding-model">Embedding model id</label>
+                                    <input class="text-input" type="text" id="openrouter-embedding-model" placeholder="openai/text-embedding-3-small" spellcheck="false" />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="openrouter-embedding-save">Save embedding model</button>
+                            </form>
+                            <div id="openrouter-embedding-status" class="settings-save-status"></div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="profile-email">Email</label>
-                        <input class="text-input" type="email" id="profile-email" required />
+
+                    <div class="settings-card">
+                        <div class="settings-sub">
+                            <h3>Installed local models</h3>
+                            <p class="settings-hint">Local models are GGUF files that run on this machine and appear in the chat sidebar. Trending GGUF models: <a href="https://huggingface.co/models?library=gguf&amp;sort=trending" target="_blank" rel="noopener noreferrer">huggingface.co/models</a></p>
+                            <div id="local-model-rows" class="settings-list"></div>
+                        </div>
+                        <div class="settings-sub">
+                            <h3>Add a local model</h3>
+                            <form id="add-local-model-form" class="settings-inline-form">
+                                <div class="form-group">
+                                    <label for="local-model-name">Display name</label>
+                                    <input class="text-input" type="text" id="local-model-name" placeholder="e.g. Qwen 1.5B" required />
+                                </div>
+                                <div class="form-group">
+                                    <label for="local-model-file">GGUF file</label>
+                                    <input class="text-input" type="file" id="local-model-file" accept=".gguf" required />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="add-local-model-btn">Add local model</button>
+                            </form>
+                            <div id="local-model-status" class="settings-save-status"></div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="profile-company">Company</label>
-                        <input class="text-input" type="text" id="profile-company" />
+                </section>
+
+                <section class="settings-section" aria-labelledby="settings-chats">
+                    <h2 id="settings-chats">Chats</h2>
+                    <div class="settings-card settings-card-danger">
+                        <div class="settings-sub">
+                            <h3>Delete everything</h3>
+                            <p class="settings-hint">Removes every chat for this account. Delete a single chat from the chat sidebar.</p>
+                            <div id="settings-status"></div>
+                            <button type="button" class="btn btn-danger" id="delete-all-chats">Delete all chats</button>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="profile-role">Role</label>
-                        <input class="text-input" type="text" id="profile-role" />
-                    </div>
-                    <div class="form-group">
-                        <label for="profile-phone">Phone</label>
-                        <input class="text-input" type="text" id="profile-phone" />
-                    </div>
-
-                    <hr class="section-divider" />
-
-                    <div class="form-group">
-                        <label for="profile-old-password">Current password (only if changing password)</label>
-                        <input class="text-input" type="password" id="profile-old-password" autocomplete="current-password" />
-                    </div>
-                    <div class="form-group">
-                        <label for="profile-password">New password</label>
-                        <input class="text-input" type="password" id="profile-password" autocomplete="new-password" />
-                    </div>
-                    <div class="form-group">
-                        <label for="profile-password-confirm">Confirm new password</label>
-                        <input class="text-input" type="password" id="profile-password-confirm" autocomplete="new-password" />
-                    </div>
-
-                    <button type="submit" class="btn btn-primary" id="profile-save-btn">Save profile</button>
-                </form>
-
-                <hr class="section-divider" />
-
-                <h1>Language models</h1>
-                <p style="color: var(--text-muted)">
-                    Choose which models appear in the chat sidebar. Online Models uses
-                    OPENROUTER_MODEL from the server environment. Local models are GGUF
-                    files stored under Local_llm/.
-                </p>
-
-                <div id="models-status"></div>
-
-                <div class="models-section">
-                    <label class="checkbox-row">
-                        <input type="checkbox" id="online-models-enabled" />
-                        Show <strong>Online Models</strong> in chat
-                    </label>
-                </div>
-
-                <h2 class="models-subtitle">Local models</h2>
-                <div id="local-model-rows"></div>
-
-                <form id="add-local-model-form" class="kb-form">
-                    <div class="form-group">
-                        <label for="local-model-name">Display name</label>
-                        <input class="text-input" type="text" id="local-model-name" placeholder="e.g. Qwen 1.5B" required />
-                    </div>
-                    <div class="form-group">
-                        <label for="local-model-file">GGUF file</label>
-                        <input class="text-input" type="file" id="local-model-file" accept=".gguf" required />
-                    </div>
-                    <button type="submit" class="btn btn-primary" id="add-local-model-btn">Add local model</button>
-                </form>
-
-                <hr class="section-divider" />
-
-                <h1>Your chat sessions</h1>
-                <p style="color: var(--text-muted)">
-                    Clear History erases a session's messages but keeps it in the list.
-                    Delete Chat removes the session entirely.
-                </p>
-
-                <div id="settings-status"></div>
-                <div id="session-rows"></div>
+                </section>
             </div>
         </main>
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
-    <script src="js/api.js?v=6"></script>
-    <script src="js/settings.js?v=6"></script>
+    <script src="js/api.js?v=18"></script>
+    <script src="js/settings.js?v=20"></script>
 </body>
 </html>

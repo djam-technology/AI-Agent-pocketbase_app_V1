@@ -88,16 +88,25 @@ if [[ ! -f "$AI_DIR/main.py" ]]; then
     exit 1
 fi
 
-PYTHON_BIN="${PYTHON_BIN:-}"
+PYTHON_BIN="$(strip_env "${PYTHON_BIN:-}")"
 if [[ -z "$PYTHON_BIN" ]]; then
-    if [[ -x "/home/usufcom/projects/ai_agent/.venv/bin/python" ]]; then
-        PYTHON_BIN="/home/usufcom/projects/ai_agent/.venv/bin/python"
-    elif command -v python3 >/dev/null 2>&1; then
-        PYTHON_BIN="$(command -v python3)"
+    if [[ -x "$AI_DIR/.venv/bin/python" ]]; then
+        PYTHON_BIN="$AI_DIR/.venv/bin/python"
+    elif [[ -x "$SCRIPT_DIR/.venv/bin/python" ]]; then
+        PYTHON_BIN="$SCRIPT_DIR/.venv/bin/python"
     else
-        echo "Error: no python3 found. Set PYTHON_BIN to your venv python." >&2
+        echo "Error: no project Python environment found." >&2
+        echo "From FastAPI_services, run:" >&2
+        echo "  python3 -m venv .venv" >&2
+        echo "  source .venv/bin/activate" >&2
+        echo "  uv pip install -r requirements.txt" >&2
         exit 1
     fi
+fi
+if ! "$PYTHON_BIN" -c "import uvicorn" >/dev/null 2>&1; then
+    echo "Error: $PYTHON_BIN has no uvicorn." >&2
+    echo "From FastAPI_services, run: uv pip install -r requirements.txt" >&2
+    exit 1
 fi
 
 PB_PID=""

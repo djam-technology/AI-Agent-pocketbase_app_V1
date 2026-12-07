@@ -7,6 +7,9 @@
 
     const userLabelEl = document.getElementById("user-label");
     const sessionListEl = document.getElementById("session-list");
+    const layoutEl = document.querySelector(".layout");
+    const sidebarCollapseBtn = document.getElementById("sidebar-collapse");
+    const sidebarOpenBtn = document.getElementById("sidebar-open");
     const chatThreadEl = document.getElementById("chat-thread");
     const newChatForm = document.getElementById("new-chat-form");
     const newChatNameInput = document.getElementById("new-chat-name");
@@ -20,8 +23,13 @@
     const ragHint = document.getElementById("rag-hint");
     const modelSelect = document.getElementById("model-select");
     const modelHint = document.getElementById("model-hint");
+    const visionHint = document.getElementById("vision-hint");
     const sourcesPanel = document.getElementById("sources-panel");
     const sourcesList = document.getElementById("sources-list");
+    const imageInput = document.getElementById("image-input");
+    const imagePreview = document.getElementById("image-preview");
+    const attachLabel = document.getElementById("attach-label");
+    const stopBtn = document.getElementById("stop-btn");
 
     const MODEL_STORAGE_KEY = "pb_app_selected_model";
 
@@ -29,7 +37,9 @@
     let currentSessionId = null;
     let currentSessionName = null; // raw name, or null if never named
     let knowledgeBases = []; // [{company, topic, ...}]
-    let chatModels = []; // [{id, provider, label}]
+    let chatModels = []; // [{id, provider, label, vision}]
+    let pendingImage = null;
+    let activeAbort = null;
 
     userLabelEl.textContent = App.currentUserLabel();
     logoutBtn.addEventListener("click", App.logout);
@@ -74,15 +84,81 @@
         sourcesPanel.classList.remove("hidden");
     }
 
-    function appendMessage(role, text) {
+    function escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function renderMarkdown(text) {
+        const chunks = escapeHtml(text).split("```");
+        let html = "";
+        for (let i = 0; i < chunks.length; i += 1) {
+            if (i % 2 === 1) {
+                const nl = chunks[i].indexOf("\n");
+                const body = nl === -1 ? chunks[i] : chunks[i].slice(nl + 1);
+                html += "<pre><code>" + body + "</code></pre>";
+            } else {
+                html += chunks[i]
+                    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+                    .replace(/`([^`]+)`/g, "<code>$1</code>")
+                    .replace(/\n/g, "<br>");
+            }
+        }
+        return html;
+    }
+
+    function appendMessage(role, text, imageUrl) {
         const bubble = document.createElement("div");
         bubble.className =
             "message " +
             (role === "user" ? "message-user" : role === "error" ? "message-error" : "message-assistant");
-        bubble.textContent = text;
+        if (imageUrl) {
+            const img = document.createElement("img");
+            img.className = "message-image";
+            img.alt = "Attached";
+            img.src = imageUrl;
+            bubble.appendChild(img);
+        }
+        const body = document.createElement("div");
+        body.className = "message-body";
+        body.textContent = text;
+        bubble.appendChild(body);
+        if (role === "assistant") {
+            const actions = document.createElement("div");
+            actions.className = "message-actions";
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "btn";
+            copyBtn.textContent = "Copy";
+            copyBtn.addEventListener("click", function () {
+                const value = body.dataset.raw || body.textContent || "";
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(value);
+                }
+            });
+            actions.appendChild(copyBtn);
+            bubble.appendChild(actions);
+        }
         chatThreadEl.appendChild(bubble);
         chatThreadEl.scrollTop = chatThreadEl.scrollHeight;
         return bubble;
+    }
+
+    function setBubbleText(bubble, text, asMarkdown) {
+        const body = bubble.querySelector(".message-body");
+        if (!body) {
+            return;
+        }
+        body.dataset.raw = text;
+        if (asMarkdown) {
+            body.classList.add("markdown");
+            body.innerHTML = renderMarkdown(text);
+        } else {
+            body.classList.remove("markdown");
+            body.textContent = text;
+        }
     }
 
     function setRagHint(message, isError) {
@@ -119,10 +195,36 @@
         }
         const provider = value.slice(0, sep);
         const id = value.slice(sep + 1);
+        const option = modelSelect.selectedOptions && modelSelect.selectedOptions[0];
+        const vision = !!(option && option.dataset.vision === "1");
         if (provider === "local") {
-            return { provider: "local", local_model_id: id };
+            return { provider: "local", local_model_id: id, vision: vision };
         }
-        return { provider: "online", local_model_id: null };
+        return { provider: "online", local_model_id: null, vision: false };
+    }
+
+    function resizeComposer() {
+        messageInput.style.height = "auto";
+        const next = Math.min(Math.max(messageInput.scrollHeight, 60), 180);
+        messageInput.style.height = next + "px";
+    }
+
+    function refreshVisionHint() {
+        const selected = parseSelectedModel();
+        const canSee = selected.vision;
+        attachLabel.style.opacity = canSee ? "1" : "0.7";
+        if (canSee) {
+            visionHint.textContent = "This local model can read an attached image.";
+            visionHint.classList.remove("hidden");
+            visionHint.classList.remove("rag-hint-error");
+        } else if (pendingImage) {
+            visionHint.textContent = "This model cannot read images. Remove the image or choose a local model with an mmproj file.";
+            visionHint.classList.remove("hidden");
+            visionHint.classList.add("rag-hint-error");
+        } else {
+            visionHint.classList.add("hidden");
+            visionHint.textContent = "";
+        }
     }
 
     function renderModelSelect() {
@@ -139,13 +241,15 @@
         for (const model of chatModels) {
             const opt = document.createElement("option");
             opt.value = modelOptionValue(model);
-            opt.textContent = model.label;
+            opt.textContent = model.label + (model.vision ? " (vision)" : "");
+            opt.dataset.vision = model.vision ? "1" : "0";
             modelSelect.appendChild(opt);
         }
         const match = chatModels.find((m) => modelOptionValue(m) === previous);
         modelSelect.value = match ? previous : modelOptionValue(chatModels[0]);
         localStorage.setItem(MODEL_STORAGE_KEY, modelSelect.value);
         setModelHint("");
+        refreshVisionHint();
     }
 
     async function loadChatModels() {
@@ -168,7 +272,97 @@
         if (modelSelect.value) {
             localStorage.setItem(MODEL_STORAGE_KEY, modelSelect.value);
         }
+        refreshVisionHint();
     });
+
+    const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+    const IMAGE_TYPES = { "image/png": true, "image/jpeg": true, "image/webp": true };
+
+    function clearPendingImage() {
+        pendingImage = null;
+        imageInput.value = "";
+        imagePreview.innerHTML = "";
+        imagePreview.classList.add("hidden");
+        refreshVisionHint();
+    }
+
+    function showImagePreview(dataUrl) {
+        pendingImage = dataUrl;
+        imagePreview.innerHTML = "";
+        const img = document.createElement("img");
+        img.src = dataUrl;
+        img.alt = "Attached image preview";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", clearPendingImage);
+        imagePreview.appendChild(img);
+        imagePreview.appendChild(remove);
+        imagePreview.classList.remove("hidden");
+        refreshVisionHint();
+    }
+
+    function acceptImageFile(file) {
+        if (!file) {
+            return;
+        }
+        const selected = parseSelectedModel();
+        if (!selected.vision) {
+            imageInput.value = "";
+            appendMessage(
+                "error",
+                "This model cannot read images. Choose SmolVLM2 or another local model that shows (vision). The image was not attached."
+            );
+            return;
+        }
+        const type = (file.type || "").toLowerCase();
+        const name = (file.name || "").toLowerCase();
+        const allowedName = /\.(png|jpe?g|webp)$/.test(name);
+        if (!IMAGE_TYPES[type] && !(type === "" && allowedName)) {
+            imageInput.value = "";
+            appendMessage("error", "Only PNG, JPG, JPEG, and WEBP images can be attached.");
+            return;
+        }
+        if (file.size > IMAGE_MAX_BYTES) {
+            imageInput.value = "";
+            appendMessage("error", "That image is larger than 8 MB. Choose a smaller file.");
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function () {
+            showImagePreview(String(reader.result || ""));
+        };
+        reader.readAsDataURL(file);
+    }
+
+    imageInput.addEventListener("change", function () {
+        const file = imageInput.files && imageInput.files[0];
+        if (!file) {
+            return;
+        }
+        acceptImageFile(file);
+    });
+
+    messageInput.addEventListener("paste", function (event) {
+        const items = event.clipboardData && event.clipboardData.items;
+        if (!items) {
+            return;
+        }
+        for (let i = 0; i < items.length; i += 1) {
+            const item = items[i];
+            if (item.kind === "file" && item.type && item.type.indexOf("image/") === 0) {
+                const file = item.getAsFile();
+                if (file) {
+                    event.preventDefault();
+                    acceptImageFile(file);
+                }
+                return;
+            }
+        }
+    });
+
+    messageInput.addEventListener("input", resizeComposer);
 
     function uniqueCompanies() {
         const seen = new Set();
@@ -257,15 +451,152 @@
 
     ragCompany.addEventListener("change", refreshTopicOptions);
 
+    function closeSessionMenus() {
+        sessionListEl.querySelectorAll(".session-menu").forEach(function (menu) {
+            menu.remove();
+        });
+        sessionListEl.querySelectorAll(".menu-open").forEach(function (item) {
+            item.classList.remove("menu-open");
+        });
+    }
+
     function renderSessionList() {
         sessionListEl.innerHTML = "";
         for (const session of sessions) {
             const item = document.createElement("div");
             item.className = "session-item" + (session.session_id === currentSessionId ? " active" : "");
-            item.textContent = session.name;
             item.title = session.name;
-            item.addEventListener("click", () => selectSession(session));
+            const name = document.createElement("span");
+            name.className = "session-item-name";
+            name.textContent = session.name;
+            const more = document.createElement("button");
+            more.type = "button";
+            more.className = "session-more";
+            more.textContent = "⋯";
+            more.title = "Chat actions";
+            more.setAttribute("aria-label", "Chat actions");
+            more.addEventListener("click", function (event) {
+                event.stopPropagation();
+                const already = item.classList.contains("menu-open");
+                closeSessionMenus();
+                if (already) {
+                    return;
+                }
+                item.classList.add("menu-open");
+                const menu = document.createElement("div");
+                menu.className = "session-menu";
+                menu.appendChild(menuAction("Rename", function () {
+                    renameChat(session);
+                }));
+                menu.appendChild(menuAction("Share", function () {
+                    shareChat(session);
+                }));
+                menu.appendChild(menuAction("Delete", function () {
+                    deleteChat(session);
+                }, true));
+                item.appendChild(menu);
+            });
+            item.addEventListener("click", function () {
+                closeSessionMenus();
+                selectSession(session);
+            });
+            item.appendChild(name);
+            item.appendChild(more);
             sessionListEl.appendChild(item);
+        }
+    }
+
+    function menuAction(label, onClick, danger) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        if (danger) {
+            button.className = "danger";
+        }
+        button.addEventListener("click", function (event) {
+            event.stopPropagation();
+            closeSessionMenus();
+            onClick();
+        });
+        return button;
+    }
+
+    document.addEventListener("click", closeSessionMenus);
+
+    function setSidebarCollapsed(collapsed) {
+        layoutEl.classList.toggle("sidebar-collapsed", collapsed);
+        sidebarOpenBtn.classList.toggle("hidden", !collapsed);
+        localStorage.setItem("pb_chat_sidebar_collapsed", collapsed ? "1" : "0");
+    }
+
+    sidebarCollapseBtn.addEventListener("click", function () {
+        setSidebarCollapsed(true);
+    });
+    sidebarOpenBtn.addEventListener("click", function () {
+        setSidebarCollapsed(false);
+    });
+    if (localStorage.getItem("pb_chat_sidebar_collapsed") === "1") {
+        setSidebarCollapsed(true);
+    }
+
+    async function renameChat(session) {
+        const next = window.prompt("Rename chat", session.name);
+        if (next === null) {
+            return;
+        }
+        const name = next.trim();
+        if (!name) {
+            return;
+        }
+        try {
+            await App.renameSession(session.session_id, name);
+            if (currentSessionId === session.session_id) {
+                currentSessionName = name;
+            }
+            await refreshSessions(currentSessionId);
+        } catch (err) {
+            appendMessage("error", "Failed to rename chat: " + App.errorMessage(err));
+        }
+    }
+
+    async function shareChat(session) {
+        try {
+            const history = await App.loadHistory(session.session_id);
+            const text = history
+                .map(function (entry) {
+                    return (entry.role === "user" ? "You" : "Assistant") + ": " + entry.message;
+                })
+                .join("\n\n");
+            const payload = session.name + "\n\n" + (text || "(empty chat)");
+            if (navigator.share) {
+                await navigator.share({ title: session.name, text: payload });
+                return;
+            }
+            await navigator.clipboard.writeText(payload);
+            appendMessage("assistant", "Chat copied. Paste it where you want to share it.");
+        } catch (err) {
+            if (err && err.name === "AbortError") {
+                return;
+            }
+            appendMessage("error", "Failed to share chat: " + App.errorMessage(err));
+        }
+    }
+
+    async function deleteChat(session) {
+        const confirmed = window.confirm('Delete "' + session.name + '"? This cannot be undone.');
+        if (!confirmed) {
+            return;
+        }
+        try {
+            await App.deleteSession(session.session_id);
+            if (currentSessionId === session.session_id) {
+                currentSessionId = null;
+                currentSessionName = null;
+                renderEmptyThread();
+            }
+            await refreshSessions();
+        } catch (err) {
+            appendMessage("error", "Failed to delete chat: " + App.errorMessage(err));
         }
     }
 
@@ -303,7 +634,10 @@
                 chatThreadEl.innerHTML = '<div class="chat-empty-hint">Say hello to start this chat.</div>';
             } else {
                 for (const entry of history) {
-                    appendMessage(entry.role, entry.message);
+                    const bubble = appendMessage(entry.role, entry.message);
+                    if (entry.role === "assistant") {
+                        setBubbleText(bubble, entry.message, true);
+                    }
                 }
             }
         } catch (err) {
@@ -334,17 +668,29 @@
         messageInput.focus();
     });
 
-    sendForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
+    messageInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendForm.requestSubmit();
+        }
+    });
+
+    async function dropLastTurn() {
+        const rows = await App.listHistoryRecords(currentSessionId);
+        const last = rows[rows.length - 1];
+        const prev = rows[rows.length - 2];
+        if (last && last.role === "assistant") {
+            await App.deleteHistoryRecord(last.id);
+        }
+        if (prev && prev.role === "user") {
+            await App.deleteHistoryRecord(prev.id);
+        }
+    }
+
+    async function sendTurn(text, imageUrl) {
         if (!currentSessionId) {
             return;
         }
-
-        const text = messageInput.value.trim();
-        if (!text) {
-            return;
-        }
-
         const useRag = ragToggle.checked;
         const company = ragCompany.value.trim();
         const topic = ragTopic.value.trim();
@@ -352,66 +698,135 @@
             appendMessage("error", "RAG is on: select both Company and Topic in the sidebar.");
             return;
         }
-
         const selected = parseSelectedModel();
         if (!modelSelect.value) {
             appendMessage("error", "Select a language model in the sidebar (or enable one in Settings).");
             return;
         }
-
-        messageInput.value = "";
-        const hint = chatThreadEl.querySelector(".chat-empty-hint");
-        if (hint) {
-            hint.remove();
-        }
-        appendMessage("user", text);
-        setInputEnabled(false);
-
-        let loadingBubble = null;
-        if (selected.provider === "local") {
-            loadingBubble = appendMessage(
-                "assistant",
-                "Loading local model (first request may take a while)..."
+        if (imageUrl && !selected.vision) {
+            appendMessage(
+                "error",
+                "This model cannot read images. Choose a local model with an mmproj file. Online models stay text-only."
             );
-            setModelHint("Starting or switching local llama-server if needed...");
+            return;
         }
 
-        try {
-            if (useRag) {
-                const retrieved = await App.retrieveContext(text, {
+        if (useRag) {
+            try {
+                const retrieved = await App.retrieveContext(text || "image", {
                     company: company,
                     topic: topic,
                     top_k: 5,
                 });
                 showSources(retrieved.hits || []);
-            } else {
+            } catch (err) {
                 hideSources();
+                appendMessage("error", "RAG retrieve failed: " + App.errorMessage(err));
+                return;
             }
+        } else {
+            hideSources();
+        }
 
-            const reply = await App.sendMessage(currentSessionId, text, currentSessionName, {
+        const hint = chatThreadEl.querySelector(".chat-empty-hint");
+        if (hint) {
+            hint.remove();
+        }
+        appendMessage("user", text || "[image]", imageUrl);
+        const assistant = appendMessage("assistant", "");
+        setInputEnabled(false);
+        stopBtn.classList.remove("hidden");
+        if (selected.provider === "local") {
+            setBubbleText(assistant, "Loading local model (first request may take a while)...", false);
+            setModelHint("Starting or switching local llama-server if needed...");
+        }
+
+        activeAbort = new AbortController();
+        let stopped = false;
+        stopBtn.onclick = function () {
+            stopped = true;
+            activeAbort.abort();
+        };
+        try {
+            const reply = await App.streamMessage(currentSessionId, text, currentSessionName, {
                 rag: useRag,
                 company: company || null,
                 topic: topic || null,
                 rag_top_k: 5,
                 provider: selected.provider,
                 local_model_id: selected.local_model_id,
+                imageDataUrl: imageUrl,
+                signal: activeAbort.signal,
+                onDelta: function (soFar) {
+                    setBubbleText(assistant, soFar, false);
+                },
             });
-            if (loadingBubble) {
-                loadingBubble.remove();
+            setBubbleText(assistant, reply || "(empty reply)", true);
+            const regen = document.createElement("button");
+            regen.type = "button";
+            regen.className = "btn";
+            regen.textContent = "Regenerate";
+            regen.addEventListener("click", async function () {
+                regen.disabled = true;
+                try {
+                    await dropLastTurn();
+                    assistant.remove();
+                    const userBubbles = chatThreadEl.querySelectorAll(".message-user");
+                    const lastUser = userBubbles[userBubbles.length - 1];
+                    if (lastUser) {
+                        lastUser.remove();
+                    }
+                    await sendTurn(text, imageUrl);
+                } catch (err) {
+                    appendMessage("error", "Regenerate failed: " + App.errorMessage(err));
+                }
+            });
+            const actions = assistant.querySelector(".message-actions");
+            if (actions) {
+                actions.appendChild(regen);
             }
-            appendMessage("assistant", reply);
             setModelHint("");
             await refreshSessions(currentSessionId);
         } catch (err) {
-            if (loadingBubble) {
-                loadingBubble.remove();
+            if (stopped || err.name === "AbortError") {
+                const body = assistant.querySelector(".message-body");
+                const partial = (body && body.dataset.raw) || "";
+                setBubbleText(
+                    assistant,
+                    (partial ? partial + "\n\n" : "") + "[stopped]",
+                    false
+                );
+            } else {
+                const partial = err.partial || "";
+                if (!partial) {
+                    assistant.remove();
+                } else {
+                    setBubbleText(assistant, partial, true);
+                }
+                appendMessage("error", "Error: " + App.errorMessage(err));
             }
-            appendMessage("error", "Error: " + App.errorMessage(err));
             setModelHint("");
         } finally {
+            activeAbort = null;
+            stopBtn.classList.add("hidden");
             setInputEnabled(true);
             messageInput.focus();
         }
+    }
+
+    sendForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!currentSessionId || activeAbort) {
+            return;
+        }
+        const text = messageInput.value.trim();
+        const imageUrl = pendingImage;
+        if (!text && !imageUrl) {
+            return;
+        }
+        messageInput.value = "";
+        clearPendingImage();
+        await sendTurn(text, imageUrl);
     });
 
     renderEmptyThread();

@@ -14,7 +14,9 @@ same ``generate(messages) -> str`` interface without touching
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Iterator
 from typing import Any
 
 import requests
@@ -23,7 +25,7 @@ from .exceptions import OpenRouterClientError
 
 logger = logging.getLogger(__name__)
 
-Message = dict[str, str]
+Message = dict[str, Any]
 
 
 class OpenRouterClient:
@@ -125,6 +127,55 @@ class OpenRouterClient:
 
         logger.info("OpenRouter generated a %d-character response", len(content))
         return content
+
+    def stream_deltas(self, messages: list[Message]) -> Iterator[str]:
+        """Yield assistant text deltas from an OpenAI-style SSE stream."""
+        if not messages:
+            raise OpenRouterClientError("stream_deltas() requires a non-empty messages list.")
+        try:
+            response = requests.post(
+                self._ENDPOINT,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.model,
+                    "messages": messages,
+                    "temperature": self.temperature,
+                    "max_tokens": self.max_tokens,
+                    "stream": True,
+                },
+                timeout=self._timeout,
+                stream=True,
+            )
+        except requests.RequestException as exc:
+            raise OpenRouterClientError(f"OpenRouter stream failed: {exc}") from exc
+        if not response.ok:
+            detail = response.text
+            response.close()
+            raise OpenRouterClientError(
+                f"OpenRouter error {response.status_code}: {detail}"
+            )
+        try:
+            for line in response.iter_lines(decode_unicode=True):
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[len("data:") :].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = (choices[0].get("delta") or {}).get("content")
+                if delta:
+                    yield str(delta)
+        finally:
+            response.close()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Create embedding vectors for one or more texts.

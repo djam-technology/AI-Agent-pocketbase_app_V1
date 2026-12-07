@@ -14,6 +14,7 @@ service together.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import tempfile
@@ -23,6 +24,8 @@ from typing import Annotated, Any, Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+import requests
 from pydantic import BaseModel, Field
 
 from deps import AuthContext, get_auth_context
@@ -45,6 +48,7 @@ from src.local_embedding_client import (
     LocalEmbeddingClient,
 )
 from src.openrouter_client import OpenRouterClient
+from src import openrouter_keys
 from src.rag import RAG
 from src.vector_store import VectorStore
 
@@ -59,6 +63,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    try:
+        openrouter_keys.sync_active_key_to_env()
+    except OSError as exc:
+        logger.warning("Could not sync the active OpenRouter key into .env: %s", exc)
     yield
     llama_runtime.stop_runtime()
 
@@ -70,16 +78,80 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_cors_origins = [
+    "http://127.0.0.1:8090",
+    "http://localhost:8090",
+]
+for _origin in os.getenv("CORS_ORIGINS", "").split(","):
+    _origin = _origin.strip()
+    if _origin and _origin not in _cors_origins:
+        _cors_origins.append(_origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:8090",
-        "http://localhost:8090",
-    ],
+    allow_origins=_cors_origins,
+    # PocketBase serves the UI on port 8090, including LAN IPs and hostnames.
+    # This is not a wildcard: other ports and other sites are rejected.
+    # For a reverse proxy without :8090, set CORS_ORIGINS to that exact origin.
+    allow_origin_regex=r"^https?://[^/]+:8090$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _env_file() -> Path:
+    return models_catalog.app_root() / ".env"
+
+
+def _read_env_lines() -> list[str]:
+    path = _env_file()
+    if not path.is_file():
+        return []
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+def _write_env_key(name: str, value: str) -> None:
+    """Set one variable in the gitignored .env without returning the value.
+
+    A missing line is inserted before the chat system prompt so that block
+    stays at the end of the file.
+    """
+    if "\n" in value or "\r" in value:
+        raise ValueError("The value must be a single line.")
+    quoted = "'" + value.replace("'", "'\"'\"'") + "'"
+    lines = _read_env_lines()
+    prefix = name + "="
+    assignment = f"{name}={quoted}"
+    updated: list[str] = []
+    replaced = False
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith(prefix) or stripped.startswith("export " + prefix):
+            updated.append(assignment)
+            replaced = True
+        else:
+            updated.append(line)
+    if not replaced:
+        insert_at = len(updated)
+        for index, line in enumerate(updated):
+            if "CHAT_SYSTEM_PROMPT" in line or line.strip().startswith("# Chat system prompt"):
+                insert_at = index
+                break
+        updated.insert(insert_at, assignment)
+    _env_file().write_text("\n".join(updated).rstrip() + "\n", encoding="utf-8")
+    os.environ[name] = value
+
+
+def _clear_env_key(name: str) -> None:
+    lines = [
+        line
+        for line in _read_env_lines()
+        if not line.lstrip().startswith(name + "=")
+        and not line.lstrip().startswith("export " + name + "=")
+    ]
+    _env_file().write_text(("\n".join(lines) + "\n") if lines else "", encoding="utf-8")
+    os.environ.pop(name, None)
 
 
 def _require_api_key() -> str:
@@ -87,7 +159,7 @@ def _require_api_key() -> str:
     if not key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="OPENROUTER_API_KEY is not set in the environment.",
+            detail="OPENROUTER_API_KEY is not set. Add it under Settings → Online models.",
         )
     return key
 
@@ -173,8 +245,26 @@ def _make_chat_llm(provider: str, local_model_id: Optional[str]) -> ChatLLM:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"GGUF file missing for '{entry['display_name']}' ({entry['filename']}).",
             )
+        mmproj_name = str(entry.get("mmproj_filename") or "").strip()
+        mmproj_path = None
+        if mmproj_name:
+            try:
+                candidate = models_catalog.resolve_mmproj_file(mmproj_name)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=str(exc),
+                ) from exc
+            if candidate.is_file():
+                mmproj_path = candidate
+            else:
+                logger.warning(
+                    "mmproj missing for %s (%s); starting without vision",
+                    entry["display_name"],
+                    mmproj_name,
+                )
         try:
-            return llama_runtime.ensure_model(path)
+            return llama_runtime.ensure_model(path, mmproj_path)
         except FileNotFoundError as exc:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -267,6 +357,7 @@ class ChatModelItem(BaseModel):
     id: str
     provider: Literal["online", "local"]
     label: str
+    vision: bool = False
 
 
 class ChatModelsResponse(BaseModel):
@@ -284,6 +375,7 @@ class LocalModelSettings(BaseModel):
     display_name: str
     filename: str
     enabled: bool
+    mmproj_filename: str = ""
 
 
 class SettingsModelsResponse(BaseModel):
@@ -295,9 +387,71 @@ class OnlineEnabledRequest(BaseModel):
     enabled: bool
 
 
+class OpenRouterKeyRequest(BaseModel):
+    name: str = "OpenRouter"
+    api_key: str = ""
+
+
+class OpenRouterActiveRequest(BaseModel):
+    active: bool
+
+
+class OpenRouterModelRequest(BaseModel):
+    model: Optional[str] = None
+    embedding_model: Optional[str] = None
+
+
 class LocalModelPatchRequest(BaseModel):
     display_name: Optional[str] = None
     enabled: Optional[bool] = None
+
+
+class ContentPart(BaseModel):
+    type: str
+    text: Optional[str] = None
+    image_url: Optional[dict[str, Any]] = None
+
+
+class CompletionMessage(BaseModel):
+    role: str
+    content: str | list[ContentPart]
+
+
+class CompletionRequest(BaseModel):
+    messages: list[CompletionMessage]
+    stream: bool = True
+    session_id: str
+    session_name: Optional[str] = None
+    rag: bool = False
+    company: Optional[str] = None
+    topic: Optional[str] = None
+    rag_top_k: int = Field(default=5, ge=1, le=20)
+    provider: Literal["online", "local"] = "online"
+    local_model_id: Optional[str] = None
+
+
+def _message_text_and_images(message: CompletionMessage) -> tuple[str, list[dict[str, Any]]]:
+    """Split a chat message into plain text and image_url parts."""
+    if isinstance(message.content, str):
+        return message.content, []
+    texts: list[str] = []
+    images: list[dict[str, Any]] = []
+    for part in message.content:
+        if part.type == "text" and part.text:
+            texts.append(part.text)
+        elif part.type == "image_url" and part.image_url:
+            url = str(part.image_url.get("url") or "")
+            if not url.startswith("data:image/"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Images must be data:image/...;base64 URLs.",
+                )
+            images.append({"type": "image_url", "image_url": {"url": url}})
+    return "\n".join(texts).strip(), images
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
 
 
 # ---------------------------------------------------------------------------
@@ -308,6 +462,28 @@ def health() -> dict[str, bool]:
     return {"ok": True}
 
 
+@app.get("/v1/models")
+def list_v1_models(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    """OpenAI-shaped catalog for the chat UI. Vision is true only with an mmproj."""
+    _ = auth
+    items = [ChatModelItem(**m) for m in models_catalog.list_chat_models()]
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": item.id,
+                "object": "model",
+                "owned_by": item.provider,
+                "name": item.label,
+                "vision": item.vision,
+            }
+            for item in items
+        ],
+    }
+
+
 @app.get("/models", response_model=ChatModelsResponse)
 def list_chat_models(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
@@ -315,6 +491,162 @@ def list_chat_models(
     _ = auth
     items = [ChatModelItem(**m) for m in models_catalog.list_chat_models()]
     return ChatModelsResponse(models=items)
+
+
+@app.get("/settings/openrouter")
+def list_openrouter_keys(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    """Names and active flags only. The key value is never returned."""
+    _ = auth
+    keys = openrouter_keys.public_keys()
+    return {"keys": keys}
+
+
+@app.post("/settings/openrouter")
+def add_openrouter_key(
+    body: OpenRouterKeyRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    """Save a named key, make it the active one, and write it to .env."""
+    _ = auth
+    try:
+        keys = openrouter_keys.add_key(body.name, body.api_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not save the OpenRouter key: {exc}",
+        ) from exc
+    return {"keys": keys}
+
+
+def _current_openrouter_model() -> str:
+    return os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash").strip() or "google/gemini-2.5-flash"
+
+
+def _valid_openrouter_id(model_id: str, label: str) -> str:
+    cleaned = model_id.strip()
+    if not cleaned or "/" not in cleaned or any(ch in cleaned for ch in "\n\r "):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Enter an OpenRouter {label} such as google/gemini-2.5-flash.",
+        )
+    return cleaned
+
+
+def _openrouter_model_is_listed(model_id: str, *, embeddings: bool = False) -> None:
+    """Raise if the active key cannot see this model on OpenRouter."""
+    key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Activate an OpenRouter key before saving a model name.",
+        )
+    params = {"output_modalities": "embeddings"} if embeddings else None
+    kind = "embedding model" if embeddings else "model"
+    try:
+        response = requests.get(
+            "https://openrouter.ai/api/v1/models",
+            headers={"Authorization": f"Bearer {key}"},
+            params=params,
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not reach OpenRouter to check the {kind}: {exc}",
+        ) from exc
+    if not response.ok:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"OpenRouter {kind} check failed ({response.status_code}).",
+        )
+    payload = response.json()
+    models = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="OpenRouter did not return a model list.",
+        )
+    for item in models:
+        if isinstance(item, dict) and item.get("id") == model_id:
+            return
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"OpenRouter has no active {kind} named '{model_id}'.",
+    )
+
+
+@app.get("/settings/openrouter/model")
+def get_openrouter_model(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, str]:
+    _ = auth
+    return {
+        "model": _current_openrouter_model(),
+        "embedding_model": _online_embedding_model(),
+    }
+
+
+@app.put("/settings/openrouter/model")
+def save_openrouter_model(
+    body: OpenRouterModelRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, str]:
+    """Check the ids that were sent, then store only those in .env."""
+    _ = auth
+    if body.model is None and body.embedding_model is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enter a chat model id or an embedding model id.",
+        )
+    saved: dict[str, str] = {}
+    try:
+        if body.model is not None:
+            model_id = _valid_openrouter_id(body.model, "model id")
+            _openrouter_model_is_listed(model_id)
+            _write_env_key("OPENROUTER_MODEL", model_id)
+            saved["model"] = model_id
+        if body.embedding_model is not None:
+            embedding_id = _valid_openrouter_id(body.embedding_model, "embedding model id")
+            _openrouter_model_is_listed(embedding_id, embeddings=True)
+            _write_env_key("OPENROUTER_EMBEDDING_MODEL", embedding_id)
+            saved["embedding_model"] = embedding_id
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not update .env: {exc}",
+        ) from exc
+    return saved
+
+
+@app.post("/settings/openrouter/{key_id}/active")
+def set_openrouter_key_active(
+    key_id: str,
+    body: OpenRouterActiveRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    _ = auth
+    try:
+        keys = openrouter_keys.set_active(key_id, body.active)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"keys": keys}
+
+
+@app.delete("/settings/openrouter/{key_id}")
+def delete_openrouter_key(
+    key_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    _ = auth
+    try:
+        keys = openrouter_keys.delete_key(key_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"keys": keys}
 
 
 @app.get("/settings/models", response_model=SettingsModelsResponse)
@@ -416,6 +748,149 @@ def delete_local_model(
             detail=str(exc),
         ) from exc
     return {"ok": True}
+
+
+@app.post("/settings/models/local/{model_id}/mmproj", response_model=LocalModelSettings)
+async def upload_local_mmproj(
+    model_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    file: UploadFile = File(...),
+) -> LocalModelSettings:
+    """Attach a SmolVLM mmproj GGUF to an existing local model."""
+    _ = auth
+    if not file.filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An mmproj .gguf upload is required.",
+        )
+    content = await file.read()
+    try:
+        entry = models_catalog.set_local_mmproj(model_id, file.filename, content)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    finally:
+        await file.close()
+    return LocalModelSettings(**entry)
+
+
+@app.delete("/settings/models/local/{model_id}/mmproj", response_model=LocalModelSettings)
+def remove_local_mmproj(
+    model_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> LocalModelSettings:
+    """Drop a model's vision projector. Shared files in subfolders are kept."""
+    _ = auth
+    try:
+        entry = models_catalog.clear_local_mmproj(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return LocalModelSettings(**entry)
+
+
+@app.post("/v1/chat/completions")
+def stream_chat_completions(
+    body: CompletionRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> StreamingResponse:
+    """Stream a reply as OpenAI SSE and store the turn in chathistory."""
+    if not body.session_id.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="session_id is required.",
+        )
+    user_messages = [m for m in body.messages if m.role == "user"]
+    if not user_messages:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A user message is required.",
+        )
+    user_text, images = _message_text_and_images(user_messages[-1])
+    if not user_text and not images:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The user message is empty.",
+        )
+    if images and body.provider != "local":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image understanding requires a local vision model (SmolVLM with mmproj).",
+        )
+    if images and body.provider == "local":
+        entry = models_catalog.find_local_model(body.local_model_id or "")
+        if entry is None or not str(entry.get("mmproj_filename") or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This local model has no mmproj file, so it cannot read images.",
+            )
+
+    def event_stream():
+        session: ChatSession | None = None
+        started = False
+        persisted = False
+        parts: list[str] = []
+        try:
+            chat_llm = _make_chat_llm(body.provider, body.local_model_id)
+            rag: RAG | None = None
+            if body.rag:
+                if not body.company or not body.topic:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="RAG grounding requires both company and topic.",
+                    )
+                company = _require_company_access(auth, body.company)
+                rag = RAG(
+                    auth.pb,
+                    embedding_client_factory=_make_embedding_client,
+                    company=company,
+                    topic=body.topic.strip(),
+                    user_id=None,
+                    auto_load=True,
+                )
+            session = ChatSession(
+                auth.pb,
+                chat_llm,
+                _system_prompt(),
+                rag=rag,
+                rag_top_k=body.rag_top_k,
+            )
+            session.continue_session(auth.user_id, body.session_id.strip())
+            if body.session_name:
+                session.session_name = body.session_name
+            # begin_turn stores the user row once and, when rag is set, puts
+            # retrieved chunks into this turn's system message for the model.
+            payload = session.begin_turn(user_text)
+            started = True
+            if images:
+                payload[-1]["content"] = [{"type": "text", "text": user_text or "Describe this image."}] + images
+            stream = getattr(chat_llm, "stream_deltas", None)
+            if stream is None:
+                reply = chat_llm.generate(payload)
+                parts.append(reply)
+                yield _sse({"choices": [{"delta": {"content": reply}}]})
+            else:
+                for delta in stream(payload):
+                    parts.append(delta)
+                    yield _sse({"choices": [{"delta": {"content": delta}}]})
+            session.finish_turn("".join(parts))
+            persisted = True
+            yield "data: [DONE]\n\n"
+        except HTTPException as exc:
+            yield _sse({"error": {"message": str(exc.detail)}})
+        except Exception as exc:  # noqa: BLE001 — surface as an SSE error event
+            logger.exception("Streaming chat failed")
+            yield _sse({"error": {"message": f"{type(exc).__name__}: {exc}"}})
+        finally:
+            # Client abort raises GeneratorExit. Save one partial assistant row.
+            if started and not persisted and session is not None:
+                try:
+                    partial = "".join(parts).strip()
+                    session.finish_turn(partial if partial else "[stopped]")
+                except Exception:
+                    logger.exception("Could not store the partial assistant reply")
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.post("/chat", response_model=ChatResponse)

@@ -171,12 +171,48 @@ class ChatSession:
 
         answer = self.llm.generate(payload)
 
-        self.pb.save_message(
-            self.user_id, self.session_id, "assistant", answer, session_name=self.session_name
-        )
-        self._history.append({"role": "assistant", "message": answer})
-
+        self.finish_turn(answer)
         return answer
+
+    def begin_turn(self, user_input: str) -> list[dict[str, str]]:
+        """Persist the user turn and return the text payload for the LLM.
+
+        The caller may replace the last user ``content`` with multimodal parts
+        (images) before streaming. Stored history stays plain text.
+        """
+        if self.user_id is None or self.session_id is None:
+            raise ChatSessionError(
+                "No active session. Call start_new_session() or continue_session() first."
+            )
+        stored = user_input.strip() or "[image]"
+        self.pb.save_message(
+            self.user_id, self.session_id, "user", stored, session_name=self.session_name
+        )
+        self._history.append({"role": "user", "message": stored})
+        system_content = self._build_system_content(stored)
+        payload: list[dict[str, str]] = [{"role": "system", "content": system_content}]
+        payload += [
+            {"role": entry["role"], "content": entry["message"]} for entry in self._history
+        ]
+        return payload
+
+    def finish_turn(self, answer: str) -> None:
+        """Persist the assistant reply after a streamed completion."""
+        if self.user_id is None or self.session_id is None:
+            raise ChatSessionError(
+                "No active session. Call start_new_session() or continue_session() first."
+            )
+        text = (answer or "").strip()
+        if not text:
+            text = "(empty reply)"
+        self.pb.save_message(
+            self.user_id,
+            self.session_id,
+            "assistant",
+            text,
+            session_name=self.session_name,
+        )
+        self._history.append({"role": "assistant", "message": text})
 
     def _build_system_content(self, user_input: str) -> str:
         """Build this turn's system message, optionally grounded with RAG context.

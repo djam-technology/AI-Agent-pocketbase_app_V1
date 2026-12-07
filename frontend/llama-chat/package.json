@@ -1,0 +1,8 @@
+{
+  "name": "llama-chat-ui",
+  "private": true,
+  "description": "Chat-only static UI for the PocketBase app. Talks to FastAPI, not llama-server.",
+  "scripts": {
+    "build": "mkdir -p \"../../pb_public/chat-ui\" && cp -r static/. \"../../pb_public/chat-ui/\""
+  }
+}

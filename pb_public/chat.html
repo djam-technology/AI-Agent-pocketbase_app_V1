@@ -4,19 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Chat Assistant</title>
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=12" />
 </head>
 <body>
     <div class="layout">
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="sidebar-user">
-                <strong id="user-label">...</strong>
-                Chats
+                <div>
+                    <strong id="user-label">...</strong>
+                    Chats
+                </div>
+                <button type="button" class="sidebar-toggle" id="sidebar-collapse" aria-label="Hide sidebar">‹</button>
             </div>
 
             <form id="new-chat-form" class="new-chat-form">
                 <input class="text-input" type="text" id="new-chat-name" placeholder="New chat name (optional)" />
-                <button type="submit" class="btn btn-primary">New</button>
+                <button type="submit" class="btn btn-primary">New chat</button>
             </form>
 
             <div id="session-list" class="session-list"></div>
@@ -27,6 +30,7 @@
                     <option value="">Loading models...</option>
                 </select>
                 <div id="model-hint" class="rag-hint hidden"></div>
+                <div id="vision-hint" class="rag-hint hidden"></div>
             </div>
 
             <div class="rag-controls">
@@ -52,6 +56,7 @@
         </aside>
 
         <main class="main">
+            <button type="button" class="sidebar-open hidden" id="sidebar-open" aria-label="Show sidebar">☰</button>
             <div id="sources-panel" class="sources-panel hidden">
                 <div class="sources-title">Sources</div>
                 <div id="sources-list"></div>
@@ -62,21 +67,32 @@
             </div>
 
             <form id="send-form" class="chat-input-bar">
-                <input
-                    class="text-input"
-                    type="text"
-                    id="message-input"
-                    placeholder="Type your message and press Enter..."
-                    autocomplete="off"
-                    disabled
-                />
-                <button type="submit" class="btn btn-primary" id="send-btn" disabled>Send</button>
+                <div class="composer-shell">
+                    <div id="image-preview" class="image-preview hidden"></div>
+                    <div class="composer-row">
+                        <label class="attach-btn" id="attach-label" title="Attach a PNG, JPG, or WEBP image">
+                            <span aria-hidden="true">+</span>
+                            <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" />
+                        </label>
+                        <textarea
+                            class="text-input composer-input"
+                            id="message-input"
+                            rows="2"
+                            placeholder="Message. Enter to send, Shift+Enter for a new line. Paste an image with Ctrl+V."
+                            disabled
+                        ></textarea>
+                        <div class="composer-actions">
+                            <button type="button" class="btn btn-warning hidden" id="stop-btn">Stop</button>
+                            <button type="submit" class="btn btn-primary" id="send-btn" disabled>Send</button>
+                        </div>
+                    </div>
+                </div>
             </form>
         </main>
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
-    <script src="js/api.js?v=7"></script>
-    <script src="js/chat.js?v=7"></script>
+    <script src="js/api.js?v=12"></script>
+    <script src="js/chat.js?v=12"></script>
 </body>
 </html>
