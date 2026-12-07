@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -28,11 +29,47 @@ logger = logging.getLogger(__name__)
 Message = dict[str, Any]
 
 
+def _openrouter_text(content: Any) -> str:
+    """Turn an OpenRouter content field into plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("text"):
+                parts.append(str(item["text"]))
+        return "".join(parts)
+    return ""
+
+
+def openrouter_headers(api_key: str) -> dict[str, str]:
+    """Auth plus the app name OpenRouter uses for usage tracking.
+
+    ``OPENROUTER_REFERER`` and ``OPENROUTER_TITLE`` come from ``.env``.
+    """
+    referer = os.getenv("OPENROUTER_REFERER", "https://localDjamAI.com").strip()
+    title = os.getenv("OPENROUTER_TITLE", "DjamAI Local Chat").strip()
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "X-OpenRouter-Title": title,
+    }
+    if referer:
+        headers["Referer"] = referer
+        headers["HTTP-Referer"] = referer
+    return headers
+
+
 class OpenRouterClient:
     """Reusable client for the OpenRouter chat-completions API."""
 
     _ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
     _EMBEDDINGS_ENDPOINT = "https://openrouter.ai/api/v1/embeddings"
+
+    def _headers(self) -> dict[str, str]:
+        return openrouter_headers(self._api_key)
 
     def __init__(
         self,
@@ -92,10 +129,7 @@ class OpenRouterClient:
         try:
             response = requests.post(
                 self._ENDPOINT,
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers=self._headers(),
                 json={
                     "model": self.model,
                     "messages": messages,
@@ -135,10 +169,7 @@ class OpenRouterClient:
         try:
             response = requests.post(
                 self._ENDPOINT,
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers={**self._headers(), "Accept-Encoding": "identity"},
                 json={
                     "model": self.model,
                     "messages": messages,
@@ -171,9 +202,14 @@ class OpenRouterClient:
                 choices = chunk.get("choices") or []
                 if not choices:
                     continue
-                delta = (choices[0].get("delta") or {}).get("content")
-                if delta:
-                    yield str(delta)
+                choice = choices[0]
+                delta_obj = choice.get("delta") or {}
+                content = delta_obj.get("content")
+                if content is None:
+                    content = (choice.get("message") or {}).get("content")
+                text = _openrouter_text(content)
+                if text:
+                    yield text
         finally:
             response.close()
 
@@ -202,10 +238,7 @@ class OpenRouterClient:
         try:
             response = requests.post(
                 self._EMBEDDINGS_ENDPOINT,
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers=self._headers(),
                 json={
                     "model": self.embedding_model,
                     "input": texts,

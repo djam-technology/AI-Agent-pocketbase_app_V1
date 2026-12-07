@@ -149,6 +149,16 @@ class VectorStore:
                             }
                         )
 
+            elif lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")):
+                text = self._ocr_image_file(file_path)
+                if text.strip():
+                    docs.append(
+                        {
+                            "page_content": text,
+                            "metadata": {"source": filename, "type": "image_ocr"},
+                        }
+                    )
+
             elif lower.endswith(".txt"):
                 with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                     text = f.read()
@@ -234,14 +244,44 @@ class VectorStore:
         with pymupdf.open(file_path) as document:
             for index, page in enumerate(document):
                 text = page.get_text("text") or ""
+                kind = "pdf"
+                if not text.strip():
+                    text = self._ocr_pixmap(page)
+                    kind = "pdf_ocr"
                 if text.strip():
                     docs.append(
                         {
                             "page_content": text,
-                            "metadata": {"source": filename, "page": index + 1, "type": "pdf"},
+                            "metadata": {"source": filename, "page": index + 1, "type": kind},
                         }
                     )
         return docs
+
+    def _ocr_pixmap(self, page: Any) -> str:
+        """OCR one PDF page rendered at about 200 DPI."""
+        import pymupdf
+
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2.5, 2.5), alpha=False)
+        return self._ocr_image_bytes(pixmap.tobytes("png"))
+
+    def _ocr_image_file(self, file_path: str) -> str:
+        with open(file_path, "rb") as image_file:
+            return self._ocr_image_bytes(image_file.read())
+
+    def _ocr_image_bytes(self, image_bytes: bytes) -> str:
+        import io
+
+        import pytesseract
+        from PIL import Image
+
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            return pytesseract.image_to_string(image, lang="eng+fra") or ""
+        except pytesseract.TesseractNotFoundError as exc:
+            raise VectorStoreError(
+                "Tesseract OCR is not installed. "
+                "Install tesseract-ocr, tesseract-ocr-eng, and tesseract-ocr-fra."
+            ) from exc
 
     def _extract_pdf_pypdf(self, file_path: str, filename: str) -> list[Document]:
         from pypdf import PdfReader

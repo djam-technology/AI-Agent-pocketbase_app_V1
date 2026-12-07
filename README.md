@@ -83,7 +83,30 @@ This creates `FastAPI_services/.venv`. Git ignores it, so the installed
 libraries are not pushed. On Windows the activate command is
 `.venv\Scripts\activate`.
 
-### 4. Create `.env` from `.env.example`
+`requirements.txt` includes `pytesseract`, the Python wrapper. The OCR program
+itself is installed separately below.
+
+### 4. Install Tesseract OCR
+
+Needed only to read scanned PDFs and images. A PDF that already has a text
+layer does not use it. The program is about 12 MB with English and French.
+
+**Linux (Debian, Ubuntu):**
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
+```
+
+**Windows:**
+
+1. Download the installer from the [UB Mannheim Tesseract builds](https://github.com/UB-Mannheim/tesseract/wiki).
+2. Run it and select the English and French language data.
+3. Add the install folder to `PATH`. The usual folder is `C:\Program Files\Tesseract-OCR`.
+4. Open a new terminal and check with `tesseract --version`.
+
+On macOS: `brew install tesseract tesseract-lang`.
+
+### 5. Create `.env` from `.env.example`
 
 The app and `./start_pocketbase_app.sh` read only `.env`. They do not read
 `.env.example`. That example file is a template with the same settings and an
@@ -102,13 +125,13 @@ online embeddings need an active key. Local chat and local embeddings do not.
 `.env` is gitignored. Do not commit it. Edit `.env` on each PC when a path or
 model id should differ from the template.
 
-### 5. Create the PocketBase collections
+### 6. Create the PocketBase collections
 
-Start the app once (step 7), open the admin UI at `http://127.0.0.1:8090/_/`,
+Start the app once (step 8), open the admin UI at `http://127.0.0.1:8090/_/`,
 create a superuser, then create the collections and API rules in the next
 section.
 
-### 6. Add models only if you need them
+### 7. Add models only if you need them
 
 These files are not in Git. Download them on the machine that will run them.
 
@@ -119,7 +142,7 @@ These files are not in Git. Download them on the machine that will run them.
 - **Online chat and online embeddings:** set the model ids in Settings. No
   local weight file is required.
 
-### 7. Start the app
+### 8. Start the app
 
 From the project folder:
 
@@ -240,8 +263,10 @@ unless the document relation is configured to cascade deletes.
 
 ### Language and embedding models
 
-- **Online Models** — single chat entry using `OPENROUTER_MODEL`. Toggle visibility
-  in **Settings → Language models**.
+- **Online Models** — one chat entry using `OPENROUTER_MODEL`. The reply streams
+  into the chat as OpenRouter sends tokens. Toggle visibility in
+  **Settings → Models**. OpenRouter usage is labeled with `OPENROUTER_REFERER`
+  and `OPENROUTER_TITLE` from `.env`.
 - **Local models** — upload `.gguf` files in Settings; files land in `Local_llm/`
   and the catalog is `Local_llm/models.json`. Chat starts/switches `llama-server`
   on demand when you select a local model.
@@ -330,7 +355,8 @@ page. Use **http://127.0.0.1:8090/** for the chat UI.
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | GET | `/health` | no | Liveness |
-| POST | `/chat` | Bearer PB JWT | Plain or RAG-grounded chat |
+| POST | `/chat` | Bearer PB JWT | Non-streaming chat |
+| POST | `/v1/chat/completions` | Bearer PB JWT | Streaming chat used by the chat page |
 | POST | `/retrieve` | Bearer PB JWT | Cosine search over `embeddings` |
 | POST | `/build` | Bearer PB JWT | Ingest a file into `documents` + `embeddings` |
 
@@ -340,7 +366,9 @@ Python for the AI sidecar lives only under `FastAPI_services/` (including
 ### How knowledge-base RAG works
 
 1. On the Knowledge page, upload a supported file and choose the embedding
-   provider/model. Supported formats are PDF, DOCX, TXT, JSON, XLSX, and XLS.
+   provider/model. Supported formats are PDF, DOCX, TXT, JSON, XLSX, XLS, and
+   common images. A scanned PDF or image is read with Tesseract when the file
+   has no text layer.
 2. The service extracts text, splits it into overlapping chunks (default:
    1,000 tokens with 200-token overlap), and embeds the chunks in batches.
 3. Only after chunk embedding succeeds does the service create the document
@@ -389,8 +417,6 @@ continuing without grounding.
   the `document` relation is configured to cascade deletes.
 
 ## Known limitations
-
-- No streaming replies
 
 - PocketBase has no native vector index; similarity is computed in Python over
   company/topic-filtered candidates

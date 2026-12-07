@@ -14,6 +14,7 @@ service together.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -47,7 +48,7 @@ from src.local_embedding_client import (
     LOCAL_EMBEDDING_MODELS,
     LocalEmbeddingClient,
 )
-from src.openrouter_client import OpenRouterClient
+from src.openrouter_client import OpenRouterClient, openrouter_headers
 from src import openrouter_keys
 from src.rag import RAG
 from src.vector_store import VectorStore
@@ -549,7 +550,7 @@ def _openrouter_model_is_listed(model_id: str, *, embeddings: bool = False) -> N
     try:
         response = requests.get(
             "https://openrouter.ai/api/v1/models",
-            headers={"Authorization": f"Bearer {key}"},
+            headers=openrouter_headers(key),
             params=params,
             timeout=30,
         )
@@ -825,7 +826,7 @@ def stream_chat_completions(
                 detail="This local model has no mmproj file, so it cannot read images.",
             )
 
-    def event_stream():
+    async def event_stream():
         session: ChatSession | None = None
         started = False
         persisted = False
@@ -870,7 +871,18 @@ def stream_chat_completions(
                 parts.append(reply)
                 yield _sse({"choices": [{"delta": {"content": reply}}]})
             else:
-                for delta in stream(payload):
+                iterator = iter(stream(payload))
+
+                def _next_delta() -> str | None:
+                    try:
+                        return next(iterator)
+                    except StopIteration:
+                        return None
+
+                while True:
+                    delta = await asyncio.to_thread(_next_delta)
+                    if delta is None:
+                        break
                     parts.append(delta)
                     yield _sse({"choices": [{"delta": {"content": delta}}]})
             session.finish_turn("".join(parts))
@@ -890,7 +902,15 @@ def stream_chat_completions(
                 except Exception:
                     logger.exception("Could not store the partial assistant reply")
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/chat", response_model=ChatResponse)

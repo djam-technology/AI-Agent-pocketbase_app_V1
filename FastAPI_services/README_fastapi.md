@@ -40,7 +40,15 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-`.venv` is gitignored.
+`.venv` is gitignored. `pytesseract` is only the wrapper. Install the OCR program too if you need scanned PDFs or images.
+
+Linux:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra
+```
+
+Windows: install Tesseract from the [UB Mannheim builds](https://github.com/UB-Mannheim/tesseract/wiki), include English and French, and add `C:\Program Files\Tesseract-OCR` to `PATH`.
 
 ## Environment file
 
@@ -67,5 +75,7 @@ after that environment exists:
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8001
 ```
 
-Restart the process after Python
-code changes. Uvicorn is not started with auto-reload.
+Chat and embedding calls read `../.env`. `OPENROUTER_REFERER` and
+`OPENROUTER_TITLE` are sent with every OpenRouter request so usage can be
+identified. The chat page uses streaming `POST /v1/chat/completions`. Restart
+the process after Python code changes. Uvicorn is not started with auto-reload.
