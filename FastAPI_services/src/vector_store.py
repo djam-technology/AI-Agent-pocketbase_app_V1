@@ -30,6 +30,93 @@ from .pocketbase_client import PocketBaseClient
 
 logger = logging.getLogger(__name__)
 
+OCR_LANG = "eng+fra"
+
+
+def ocr_image_bytes(image_bytes: bytes) -> str:
+    """Read text from PNG, JPG, WEBP, or TIFF bytes with the installed Tesseract.
+
+    Words are grouped into lines so tables keep their reading order. The same
+    function is used for knowledge-base images and chat attachments.
+    """
+    import io
+
+    import pytesseract
+    from PIL import Image, ImageEnhance, ImageOps
+
+    try:
+        image = Image.open(io.BytesIO(image_bytes))
+        image.load()
+    except Exception as exc:
+        raise VectorStoreError(f"The image could not be read: {exc}") from exc
+
+    prepared = image.convert("L")
+    short_side = min(prepared.size)
+    if 0 < short_side < 1000:
+        scale = 1000 / short_side
+        prepared = prepared.resize(
+            (max(1, int(prepared.width * scale)), max(1, int(prepared.height * scale))),
+            Image.Resampling.LANCZOS,
+        )
+    prepared = ImageOps.autocontrast(prepared)
+    prepared = ImageEnhance.Contrast(prepared).enhance(1.15)
+
+    try:
+        data = pytesseract.image_to_data(
+            prepared,
+            lang=OCR_LANG,
+            output_type=pytesseract.Output.DICT,
+        )
+    except pytesseract.TesseractNotFoundError as exc:
+        raise VectorStoreError(
+            "Tesseract OCR is not installed. "
+            "Install tesseract-ocr, tesseract-ocr-eng, and tesseract-ocr-fra."
+        ) from exc
+    except pytesseract.TesseractError as exc:
+        raise VectorStoreError(f"Tesseract could not read the image: {exc}") from exc
+
+    words: list[tuple[int, int, str]] = []
+    count = len(data.get("text") or [])
+    for index in range(count):
+        token = str(data["text"][index] or "").strip()
+        if not token:
+            continue
+        try:
+            confidence = float(data["conf"][index])
+        except (TypeError, ValueError):
+            confidence = -1
+        if confidence < 35:
+            continue
+        words.append((int(data["top"][index]), int(data["left"][index]), token))
+    if not words:
+        return ""
+    words.sort()
+    lines: list[list[tuple[int, str]]] = []
+    for top, left, token in words:
+        if not lines or abs(top - lines[-1][0][0]) > 12:
+            lines.append([(top, token, left)])
+        else:
+            lines[-1].append((top, token, left))
+    rendered: list[str] = []
+    for line in lines:
+        line.sort(key=lambda item: item[2])
+        text = _collapse_repeated_line(" ".join(item[1] for item in line))
+        if rendered and rendered[-1] == text:
+            continue
+        rendered.append(text)
+    return "\n".join(rendered).strip()
+
+
+def _collapse_repeated_line(line: str) -> str:
+    """Drop a second copy when one OCR line is the same text twice side by side."""
+    parts = line.split()
+    if len(parts) < 4 or len(parts) % 2:
+        return line
+    half = len(parts) // 2
+    if parts[:half] == parts[half:]:
+        return " ".join(parts[:half])
+    return line
+
 Document = dict[str, Any]  # {"page_content": str, "metadata": {...}}
 Chunk = dict[str, Any]  # {"text": str, "metadata": {...}}
 EmbeddedChunk = dict[str, Any]  # {"text": str, "embedding": [...], "metadata": {...}}
@@ -262,26 +349,11 @@ class VectorStore:
         import pymupdf
 
         pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2.5, 2.5), alpha=False)
-        return self._ocr_image_bytes(pixmap.tobytes("png"))
+        return ocr_image_bytes(pixmap.tobytes("png"))
 
     def _ocr_image_file(self, file_path: str) -> str:
         with open(file_path, "rb") as image_file:
-            return self._ocr_image_bytes(image_file.read())
-
-    def _ocr_image_bytes(self, image_bytes: bytes) -> str:
-        import io
-
-        import pytesseract
-        from PIL import Image
-
-        try:
-            image = Image.open(io.BytesIO(image_bytes))
-            return pytesseract.image_to_string(image, lang="eng+fra") or ""
-        except pytesseract.TesseractNotFoundError as exc:
-            raise VectorStoreError(
-                "Tesseract OCR is not installed. "
-                "Install tesseract-ocr, tesseract-ocr-eng, and tesseract-ocr-fra."
-            ) from exc
+            return ocr_image_bytes(image_file.read())
 
     def _extract_pdf_pypdf(self, file_path: str, filename: str) -> list[Document]:
         from pypdf import PdfReader

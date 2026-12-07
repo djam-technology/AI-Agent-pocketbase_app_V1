@@ -29,6 +29,7 @@ database, and the model weights are not part of this folder.
 - `src/local_models_catalog.py` — `../Local_llm/models.json` and GGUF files
 - `src/llama/` — llama-server process, config, and client
 - `src/env_load.py` — loads gitignored `../.env` only
+- `prompts.json` — `chat_system_prompt` and `image_ocr_prompt`
 
 ## Install
 
@@ -40,7 +41,7 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-`.venv` is gitignored. `pytesseract` is only the wrapper. Install the OCR program too if you need scanned PDFs or images.
+`.venv` is gitignored. `pytesseract` is only the wrapper. Install the OCR program for scanned PDFs, knowledge-base images, and images attached in chat. Chat and the knowledge base share `ocr_image_bytes` in `src/vector_store.py` (`eng+fra`).
 
 Linux:
 
@@ -53,12 +54,24 @@ Windows: install Tesseract from the [UB Mannheim builds](https://github.com/UB-M
 ## Environment file
 
 This service reads `../.env` only. It does not read `../.env.example`.
+`CHAT_SYSTEM_PROMPT` is not an environment variable.
 
 On a new PC, create the file from the template, then put the API key in the copy:
 
 ```bash
 cp ../.env.example ../.env
 ```
+
+## Prompts
+
+`prompts.json` in this folder holds the wording:
+
+| Key | When it is used |
+|-----|-----------------|
+| `chat_system_prompt` | Every chat turn |
+| `image_ocr_prompt` | Appended to the user message only after `ocr_image_bytes` reads an attached image |
+
+The image prompt stays general. The user's question chooses the format. Image turns use temperature 0, `max_tokens` 2048, `repeat_penalty` 1.12 on local models, and `frequency_penalty` 0.3 on OpenRouter. Ordinary chat is unchanged. Restart after editing this file.
 
 ## Run
 
@@ -75,7 +88,15 @@ after that environment exists:
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8001
 ```
 
-Chat and embedding calls read `../.env`. `OPENROUTER_REFERER` and
-`OPENROUTER_TITLE` are sent with every OpenRouter request so usage can be
-identified. The chat page uses streaming `POST /v1/chat/completions`. Restart
-the process after Python code changes. Uvicorn is not started with auto-reload.
+Chat and embedding calls read `../.env` for keys, model ids, and paths.
+`OPENROUTER_REFERER` and `OPENROUTER_TITLE` are sent with every OpenRouter
+request so usage can be identified. Prompt text is read from `prompts.json`.
+
+The chat page uses streaming `POST /v1/chat/completions`. An attached PNG, JPG,
+JPEG, or WEBP is read with Tesseract before the selected model answers. The
+image is not stored in PocketBase. The extracted text is saved with the user
+message. If OCR finds no text, the request returns an error and the model is
+not called. `POST /chat` stays the non-streaming route and does not add this
+image step. **Excel / CSV** and **Word** on a reply are downloads in the
+browser, not a FastAPI route. Restart the process after Python or
+`prompts.json` changes. Uvicorn is not started with auto-reload.

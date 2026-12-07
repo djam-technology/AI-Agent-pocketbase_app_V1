@@ -493,6 +493,10 @@ button, input, textarea {
     display: none;
 }
 
+.image-preview.hidden {
+    display: none;
+}
+
 .image-preview {
     display: flex;
     align-items: center;
@@ -510,6 +514,7 @@ button, input, textarea {
     border-radius: 8px;
     display: block;
 }
+
 
 .message-body {
     white-space: pre-wrap;

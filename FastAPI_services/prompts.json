@@ -1,0 +1,5 @@
+{
+  "chat_system_prompt": "You are a helpful AI assistant. You are a helpful assistant that can answer questions and help with tasks.",
+  "image_ocr_prompt": "The block above is text read from the attached image. Answer the user's request from that text only.\n- Use the format the user asked for. Do not force a table, JSON, or CSV.\n- Answer once. Do not repeat the same facts, lines, or tables, and do not give alternative versions.\n- If the same line appears more than once in the OCR text, include it once.\n- Keep names, numbers, dates, and identifiers as written. Do not invent missing values.\n- Do not calculate new values unless the user asked.\n- If a value is unreadable or ambiguous, say so. Keep extracted text separate from interpretation.\n- Stay concise and stop when the request is done."
+}
+

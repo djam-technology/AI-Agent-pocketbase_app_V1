@@ -108,7 +108,21 @@ class OpenRouterClient:
         self.embedding_model = embedding_model
         logger.info("OpenRouterClient initialized (model=%s)", model)
 
-    def generate(self, messages: list[Message]) -> str:
+    def _chat_body(self, messages: list[Message], *, stream: bool, sampling: dict[str, Any]) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": sampling.get("temperature", self.temperature),
+            "max_tokens": sampling.get("max_tokens", self.max_tokens),
+        }
+        if stream:
+            body["stream"] = True
+        frequency_penalty = sampling.get("frequency_penalty")
+        if frequency_penalty is not None:
+            body["frequency_penalty"] = frequency_penalty
+        return body
+
+    def generate(self, messages: list[Message], **sampling: Any) -> str:
         """Send a formatted conversation to OpenRouter and return the reply text.
 
         Args:
@@ -130,12 +144,7 @@ class OpenRouterClient:
             response = requests.post(
                 self._ENDPOINT,
                 headers=self._headers(),
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": self.temperature,
-                    "max_tokens": self.max_tokens,
-                },
+                json=self._chat_body(messages, stream=False, sampling=sampling),
                 timeout=self._timeout,
             )
         except requests.RequestException as exc:
@@ -162,7 +171,7 @@ class OpenRouterClient:
         logger.info("OpenRouter generated a %d-character response", len(content))
         return content
 
-    def stream_deltas(self, messages: list[Message]) -> Iterator[str]:
+    def stream_deltas(self, messages: list[Message], **sampling: Any) -> Iterator[str]:
         """Yield assistant text deltas from an OpenAI-style SSE stream."""
         if not messages:
             raise OpenRouterClientError("stream_deltas() requires a non-empty messages list.")
@@ -170,13 +179,7 @@ class OpenRouterClient:
             response = requests.post(
                 self._ENDPOINT,
                 headers={**self._headers(), "Accept-Encoding": "identity"},
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": self.temperature,
-                    "max_tokens": self.max_tokens,
-                    "stream": True,
-                },
+                json=self._chat_body(messages, stream=True, sampling=sampling),
                 timeout=self._timeout,
                 stream=True,
             )
@@ -188,6 +191,7 @@ class OpenRouterClient:
             raise OpenRouterClientError(
                 f"OpenRouter error {response.status_code}: {detail}"
             )
+        produced = ""
         try:
             for line in response.iter_lines(decode_unicode=True):
                 if not line or not line.startswith("data:"):
@@ -208,7 +212,10 @@ class OpenRouterClient:
                 if content is None:
                     content = (choice.get("message") or {}).get("content")
                 text = _openrouter_text(content)
+                if produced and text.startswith(produced):
+                    text = text[len(produced) :]
                 if text:
+                    produced += text
                     yield text
         finally:
             response.close()

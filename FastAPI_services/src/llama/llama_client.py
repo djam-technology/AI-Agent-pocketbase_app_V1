@@ -44,16 +44,21 @@ class LlamaClient:
         *,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        repeat_penalty: Optional[float] = None,
         stream: bool = False,
+        **_ignored: Any,
     ) -> dict[str, Any]:
         if not messages:
             raise LlamaClientError("chat completion requires a non-empty messages list.")
-        return {
+        payload = {
             "messages": messages,
             "temperature": self.temperature if temperature is None else temperature,
             "max_tokens": self.max_tokens if max_tokens is None else max_tokens,
             "stream": stream,
         }
+        if repeat_penalty is not None:
+            payload["repeat_penalty"] = repeat_penalty
+        return payload
 
     @classmethod
     def from_config(cls, config: Any) -> "LlamaClient":
@@ -75,9 +80,15 @@ class LlamaClient:
         *,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        **sampling: Any,
     ) -> dict[str, Any]:
         """Return the full JSON body from llama-server."""
-        payload = self._payload(messages, temperature=temperature, max_tokens=max_tokens)
+        payload = self._payload(
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **sampling,
+        )
 
         try:
             response = requests.post(
@@ -92,13 +103,13 @@ class LlamaClient:
         except ValueError as exc:
             raise LlamaClientError(f"Invalid JSON from llama-server: {exc}") from exc
 
-    def generate(self, messages: list[Message]) -> str:
+    def generate(self, messages: list[Message], **sampling: Any) -> str:
         """Return assistant reply text only (drop-in for OpenRouterClient.generate).
 
         Uses :func:`~llama_utils.extract_assistant_text` so reasoning models still
         return usable text when ``content`` is empty.
         """
-        data = self.chat_completion(messages)
+        data = self.chat_completion(messages, **sampling)
         try:
             message = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -120,9 +131,9 @@ class LlamaClient:
         text, note = extract_assistant_text(message)
         return text, data, note
 
-    def stream_deltas(self, messages: list[Message]) -> Iterator[str]:
+    def stream_deltas(self, messages: list[Message], **sampling: Any) -> Iterator[str]:
         """Yield assistant text deltas from an OpenAI-style SSE stream."""
-        payload = self._payload(messages, stream=True)
+        payload = self._payload(messages, stream=True, **sampling)
         try:
             response = requests.post(
                 self.chat_completions_url,
@@ -134,6 +145,7 @@ class LlamaClient:
         except requests.RequestException as exc:
             raise LlamaClientError(f"llama-server stream failed: {exc}") from exc
 
+        produced = ""
         try:
             for line in response.iter_lines(decode_unicode=True):
                 if not line:
@@ -151,7 +163,13 @@ class LlamaClient:
                 if not choices:
                     continue
                 delta = (choices[0].get("delta") or {}).get("content")
-                if delta:
-                    yield str(delta)
+                if not delta:
+                    continue
+                piece = str(delta)
+                if produced and piece.startswith(produced):
+                    piece = piece[len(produced) :]
+                if piece:
+                    produced += piece
+                    yield piece
         finally:
             response.close()

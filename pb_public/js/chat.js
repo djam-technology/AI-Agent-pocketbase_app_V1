@@ -109,6 +109,82 @@
         return html;
     }
 
+    function replyTableRows(text) {
+        const rows = [];
+        const lines = String(text || "").split("\n");
+        for (let i = 0; i < lines.length; i += 1) {
+            const line = lines[i].trim();
+            if (!line || line.indexOf("|") === -1 || /^[-|\s:]+$/.test(line)) {
+                continue;
+            }
+            const cells = line.split("|").map(function (cell) {
+                return cell.trim();
+            }).filter(function (cell, index, all) {
+                if (cell) {
+                    return true;
+                }
+                return index !== 0 && index !== all.length - 1;
+            });
+            if (cells.length) {
+                rows.push(cells);
+            }
+        }
+        return rows;
+    }
+
+    function csvCell(value) {
+        const text = String(value == null ? "" : value);
+        if (/[",\n\r]/.test(text)) {
+            return '"' + text.replace(/"/g, '""') + '"';
+        }
+        return text;
+    }
+
+    function downloadFile(filename, mime, content) {
+        const blob = new Blob([content], { type: mime });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+
+    function exportReplyCsv(text) {
+        const rows = replyTableRows(text);
+        let csv;
+        if (rows.length) {
+            csv = rows.map(function (row) {
+                return row.map(csvCell).join(",");
+            }).join("\r\n");
+        } else {
+            csv = csvCell(text);
+        }
+        downloadFile("reply.csv", "text/csv;charset=utf-8", "\uFEFF" + csv);
+    }
+
+    function exportReplyWord(text) {
+        const rows = replyTableRows(text);
+        let body;
+        if (rows.length) {
+            body = "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\">" + rows.map(function (row) {
+                return "<tr>" + row.map(function (cell) {
+                    return "<td>" + String(cell)
+                        .replace(/&/g, "&amp;")
+                        .replace(/</g, "&lt;")
+                        .replace(/>/g, "&gt;") + "</td>";
+                }).join("") + "</tr>";
+            }).join("") + "</table>";
+        } else {
+            body = "<p>" + String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/\n/g, "<br>") + "</p>";
+        }
+        const html = "<html><head><meta charset=\"utf-8\"></head><body>" + body + "</body></html>";
+        downloadFile("reply.doc", "application/msword", html);
+    }
+
     function appendMessage(role, text, imageUrl) {
         const bubble = document.createElement("div");
         bubble.className =
@@ -138,7 +214,23 @@
                     navigator.clipboard.writeText(value);
                 }
             });
+            const csvBtn = document.createElement("button");
+            csvBtn.type = "button";
+            csvBtn.className = "btn";
+            csvBtn.textContent = "Export to Excel/CSV";
+            csvBtn.addEventListener("click", function () {
+                exportReplyCsv(body.dataset.raw || body.textContent || "");
+            });
+            const wordBtn = document.createElement("button");
+            wordBtn.type = "button";
+            wordBtn.className = "btn";
+            wordBtn.textContent = "Export to Word";
+            wordBtn.addEventListener("click", function () {
+                exportReplyWord(body.dataset.raw || body.textContent || "");
+            });
             actions.appendChild(copyBtn);
+            actions.appendChild(csvBtn);
+            actions.appendChild(wordBtn);
             bubble.appendChild(actions);
         }
         chatThreadEl.appendChild(bubble);
@@ -210,21 +302,15 @@
     }
 
     function refreshVisionHint() {
-        const selected = parseSelectedModel();
-        const canSee = selected.vision;
-        attachLabel.style.opacity = canSee ? "1" : "0.7";
-        if (canSee) {
-            visionHint.textContent = "This local model can read an attached image.";
-            visionHint.classList.remove("hidden");
-            visionHint.classList.remove("rag-hint-error");
-        } else if (pendingImage) {
-            visionHint.textContent = "This model cannot read images. Remove the image or choose a local model with an mmproj file.";
-            visionHint.classList.remove("hidden");
-            visionHint.classList.add("rag-hint-error");
-        } else {
+        attachLabel.style.opacity = "1";
+        if (!pendingImage) {
             visionHint.classList.add("hidden");
             visionHint.textContent = "";
+            return;
         }
+        visionHint.classList.remove("hidden");
+        visionHint.classList.remove("rag-hint-error");
+        visionHint.textContent = "Tesseract will read this image. The selected model answers from that text.";
     }
 
     function renderModelSelect() {
@@ -305,15 +391,6 @@
 
     function acceptImageFile(file) {
         if (!file) {
-            return;
-        }
-        const selected = parseSelectedModel();
-        if (!selected.vision) {
-            imageInput.value = "";
-            appendMessage(
-                "error",
-                "This model cannot read images. Choose SmolVLM2 or another local model that shows (vision). The image was not attached."
-            );
             return;
         }
         const type = (file.type || "").toLowerCase();
@@ -701,13 +778,6 @@
         const selected = parseSelectedModel();
         if (!modelSelect.value) {
             appendMessage("error", "Select a language model in the sidebar (or enable one in Settings).");
-            return;
-        }
-        if (imageUrl && !selected.vision) {
-            appendMessage(
-                "error",
-                "This model cannot read images. Choose a local model with an mmproj file. Online models stay text-only."
-            );
             return;
         }
 

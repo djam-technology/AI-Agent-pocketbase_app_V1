@@ -42,6 +42,7 @@ PocketBase executable, create `FastAPI_services/.venv`, create `.env` from
 | `start_pocketbase_app.sh` | Starts PocketBase **and** uvicorn together |
 | `.env.example` | Template for `.env`. The app does not read this file |
 | `.env` | Gitignored local settings and the OpenRouter key |
+| `FastAPI_services/prompts.json` | Chat system prompt and the image OCR prompt |
 
 ## Setup on a new PC
 
@@ -88,8 +89,12 @@ itself is installed separately below.
 
 ### 4. Install Tesseract OCR
 
-Needed only to read scanned PDFs and images. A PDF that already has a text
-layer does not use it. The program is about 12 MB with English and French.
+Used for scanned PDFs and images in the knowledge base, and for images attached
+in chat. A PDF that already has a text layer does not use it. The program is
+about 12 MB with English and French. Chat reads PNG, JPG, JPEG, and WEBP with
+the same Tesseract install (`eng+fra`). The selected text model then answers
+from that text. The image itself is not stored in PocketBase. If Tesseract
+finds no readable text, the request stops with an error.
 
 **Linux (Debian, Ubuntu):**
 
@@ -118,7 +123,9 @@ From the project folder:
 cp .env.example .env
 ```
 
-Then open `.env` and set `OPENROUTER_API_KEY`. You can also add the key later
+Then open `.env` and set `OPENROUTER_API_KEY`. Chat wording is separate: edit
+`FastAPI_services/prompts.json` (`chat_system_prompt` and `image_ocr_prompt`).
+See [Prompts](#prompts). You can also add the key later
 in **Settings → OpenRouter keys**; that writes it into `.env`. Online chat and
 online embeddings need an active key. Local chat and local embeddings do not.
 
@@ -343,10 +350,29 @@ copy an existing `pb_data/` directory into place.
 If you see “Invalid login credentials” at `/_/#/login`, you are on the admin
 page. Use **http://127.0.0.1:8090/** for the chat UI.
 
+## Prompts
+
+Chat wording is in `FastAPI_services/prompts.json`, not in `.env`.
+
+| Key | When it is used |
+|-----|-----------------|
+| `chat_system_prompt` | Every chat turn, including ordinary text chat and RAG |
+| `image_ocr_prompt` | Only after Tesseract has read an attached image. It is appended to that turn's user message |
+
+The image prompt is general. It tells the model to follow the user's question, answer once, keep values as written, and not invent missing text. It does not force an invoice, table, JSON, or CSV layout. Image turns also use a colder sampling setting (temperature 0, a 2048-token cap, and a repeat penalty). Other chat turns keep their normal sampling.
+
+Restart `./start_pocketbase_app.sh` after editing `prompts.json`. The file is read when a request starts, but uvicorn is not started with auto-reload.
+
 ## Pages
 
 - `index.html` — login / create account
-- `chat.html` — sessions + chat; optional RAG (company/topic) via FastAPI
+- `chat.html` — sessions + chat; optional RAG (company/topic) via FastAPI.
+  Attach or paste a PNG, JPG, JPEG, or WEBP (up to 8 MB). Tesseract reads it,
+  then the selected text model answers from that text and the user's question.
+  The image is not stored. If no text is found, the request stops with an error.
+  Each assistant reply has **Copy**, **Excel / CSV** (`reply.csv`), and **Word**
+  (`reply.doc`). Pipe-separated lines become a table in those files. Those
+  downloads happen in the browser.
 - `knowledge.html` — build / browse / delete company knowledge bases
 - `settings.html` — profile (including `company`) and session clear/delete
 
@@ -356,7 +382,7 @@ page. Use **http://127.0.0.1:8090/** for the chat UI.
 |--------|------|------|---------|
 | GET | `/health` | no | Liveness |
 | POST | `/chat` | Bearer PB JWT | Non-streaming chat |
-| POST | `/v1/chat/completions` | Bearer PB JWT | Streaming chat used by the chat page |
+| POST | `/v1/chat/completions` | Bearer PB JWT | Streaming chat used by the chat page. An attached image is read with Tesseract first; the model receives the question plus that text. |
 | POST | `/retrieve` | Bearer PB JWT | Cosine search over `embeddings` |
 | POST | `/build` | Bearer PB JWT | Ingest a file into `documents` + `embeddings` |
 
@@ -423,3 +449,5 @@ continuing without grounding.
 - Retrieved context helps ground an answer but does not guarantee that the
   selected chat model will interpret every detail correctly; see
   [How knowledge-base RAG works](#how-knowledge-base-rag-works).
+- Chat images are read as text with Tesseract (`eng+fra`). A blurry image, handwriting, or a photo with no printed text can fail or come back incomplete. The model is not shown the image.
+- `prompts.json` is read by the FastAPI process. Restart `./start_pocketbase_app.sh` after changing it.

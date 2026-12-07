@@ -15,6 +15,7 @@ service together.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -55,7 +56,7 @@ from src.local_embedding_client import (
 from src.openrouter_client import OpenRouterClient, openrouter_headers
 from src import openrouter_keys
 from src.rag import RAG
-from src.vector_store import VectorStore
+from src.vector_store import VectorStore, ocr_image_bytes
 
 load_app_env(models_catalog.app_root())
 
@@ -287,12 +288,32 @@ def _make_chat_llm(provider: str, local_model_id: Optional[str]) -> ChatLLM:
     )
 
 
+def _prompts() -> dict[str, str]:
+    """Chat and image instructions live in prompts.json, not in .env."""
+    path = Path(__file__).resolve().parent / "prompts.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not read prompts.json: {exc}",
+        ) from exc
+    if not isinstance(data, dict):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="prompts.json must be an object.",
+        )
+    return {str(key): str(value) for key, value in data.items()}
+
+
 def _system_prompt() -> str:
-    return os.getenv(
-        "CHAT_SYSTEM_PROMPT",
-        "You are a helpful AI assistant.\n"
-        "Answer clearly and professionally, using the provided knowledge base when available.",
+    return _prompts().get("chat_system_prompt", "").strip() or (
+        "You are a helpful AI assistant."
     )
+
+
+def _image_ocr_prompt() -> str:
+    return _prompts().get("image_ocr_prompt", "").strip()
 
 
 def _user_company(auth: AuthContext) -> str:
@@ -437,6 +458,18 @@ class CompletionRequest(BaseModel):
     rag_top_k: int = Field(default=5, ge=1, le=20)
     provider: Literal["online", "local"] = "online"
     local_model_id: Optional[str] = None
+
+
+def _ocr_chat_image(data_url: str) -> str:
+    """Decode a chat image and read it with the RAG Tesseract function."""
+    _header, separator, encoded = data_url.partition(",")
+    if not separator:
+        raise VectorStoreError("The attached image is not a valid data URL.")
+    try:
+        raw = base64.b64decode(encoded, validate=False)
+    except Exception as exc:
+        raise VectorStoreError("The attached image could not be decoded.") from exc
+    return ocr_image_bytes(raw)
 
 
 def _message_text_and_images(message: CompletionMessage) -> tuple[str, list[dict[str, Any]]]:
@@ -927,17 +960,16 @@ def stream_chat_completions(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The user message is empty.",
         )
-    if images and body.provider != "local":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Image understanding requires a local vision model (SmolVLM with mmproj).",
-        )
-    if images and body.provider == "local":
-        entry = models_catalog.find_local_model(body.local_model_id or "")
-        if entry is None or not str(entry.get("mmproj_filename") or "").strip():
+    ocr_text = ""
+    if images:
+        try:
+            ocr_text = _ocr_chat_image(images[0]["image_url"]["url"])
+        except VectorStoreError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        if not ocr_text.strip():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This local model has no mmproj file, so it cannot read images.",
+                detail="Tesseract found no readable text in this image. Try a sharper image.",
             )
 
     async def event_stream():
@@ -975,17 +1007,31 @@ def stream_chat_completions(
                 session.session_name = body.session_name
             # begin_turn stores the user row once and, when rag is set, puts
             # retrieved chunks into this turn's system message for the model.
-            payload = session.begin_turn(user_text)
+            stored_text = user_text
+            if ocr_text:
+                question = user_text or "Read the attached image."
+                stored_text = question + "\n\n[Text read from the attached image]\n" + ocr_text
+            payload = session.begin_turn(stored_text)
             started = True
-            if images:
-                payload[-1]["content"] = [{"type": "text", "text": user_text or "Describe this image."}] + images
+            sampling: dict[str, Any] = {}
+            if ocr_text:
+                image_prompt = _image_ocr_prompt()
+                payload[-1]["content"] = (
+                    stored_text + ("\n\n" + image_prompt if image_prompt else "")
+                )
+                sampling = {
+                    "temperature": 0.0,
+                    "max_tokens": 2048,
+                    "repeat_penalty": 1.12,
+                    "frequency_penalty": 0.3,
+                }
             stream = getattr(chat_llm, "stream_deltas", None)
             if stream is None:
-                reply = chat_llm.generate(payload)
+                reply = chat_llm.generate(payload, **sampling)
                 parts.append(reply)
                 yield _sse({"choices": [{"delta": {"content": reply}}]})
             else:
-                iterator = iter(stream(payload))
+                iterator = iter(stream(payload, **sampling))
 
                 def _next_delta() -> str | None:
                     try:

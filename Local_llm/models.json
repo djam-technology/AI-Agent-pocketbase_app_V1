@@ -21,13 +21,6 @@
       "filename": "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
       "enabled": true,
       "mmproj_filename": ""
-    },
-    {
-      "id": "805107d1-caad-4ff1-ade7-76c9c8cefb21",
-      "display_name": "SmolVLM2-2.2B",
-      "filename": "SmolVLM2-2.2B-Instruct-Q4_K_M.gguf",
-      "enabled": true,
-      "mmproj_filename": "SmolVLMs/SmolVLM2-2.2B-Instruct-mmproj-f16.gguf"
     }
   ]
 }

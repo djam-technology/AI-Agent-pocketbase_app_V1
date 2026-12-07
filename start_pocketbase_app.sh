@@ -48,7 +48,6 @@ export AI_SERVICE_PORT
 export OPENROUTER_API_KEY="$(strip_env "${OPENROUTER_API_KEY:-}")"
 export OPENROUTER_MODEL="$(strip_env "${OPENROUTER_MODEL:-}")"
 export OPENROUTER_EMBEDDING_MODEL="$(strip_env "${OPENROUTER_EMBEDDING_MODEL:-}")"
-export CHAT_SYSTEM_PROMPT="$(strip_env "${CHAT_SYSTEM_PROMPT:-}")"
 if [[ -z "$OPENROUTER_API_KEY" ]]; then
     echo "Warning: OPENROUTER_API_KEY is not set; online chat and embeddings will be unavailable." >&2
 fi
