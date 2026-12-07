@@ -45,8 +45,12 @@ from src import llama_runtime
 from src.local_embedding_client import (
     DEFAULT_LOCAL_EMBEDDING_MODEL,
     EmbeddingClient,
-    LOCAL_EMBEDDING_MODELS,
     LocalEmbeddingClient,
+    add_embedding_model,
+    delete_embedding_model,
+    embedding_model_info,
+    public_embedding_models,
+    set_embedding_enabled,
 )
 from src.openrouter_client import OpenRouterClient, openrouter_headers
 from src import openrouter_keys
@@ -184,8 +188,8 @@ def _make_embedding_client(
     provider: str, model: Optional[str] = None
 ) -> EmbeddingClient:
     if provider == "local":
-        model_id = model or DEFAULT_LOCAL_EMBEDDING_MODEL
-        if model_id not in LOCAL_EMBEDDING_MODELS:
+        model_id = model or os.getenv("LOCAL_EMBEDDING_MODEL", DEFAULT_LOCAL_EMBEDDING_MODEL).strip() or DEFAULT_LOCAL_EMBEDDING_MODEL
+        if embedding_model_info(model_id) is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Unsupported local embedding model: {model_id}",
@@ -400,6 +404,10 @@ class OpenRouterActiveRequest(BaseModel):
 class OpenRouterModelRequest(BaseModel):
     model: Optional[str] = None
     embedding_model: Optional[str] = None
+
+
+class LocalEmbeddingRequest(BaseModel):
+    model: str
 
 
 class LocalModelPatchRequest(BaseModel):
@@ -621,6 +629,112 @@ def save_openrouter_model(
             detail=f"Could not update .env: {exc}",
         ) from exc
     return saved
+
+
+def _current_local_embedding_model() -> str:
+    model_id = os.getenv("LOCAL_EMBEDDING_MODEL", DEFAULT_LOCAL_EMBEDDING_MODEL).strip()
+    info = embedding_model_info(model_id)
+    if info is not None and info.get("enabled"):
+        return model_id
+    for item in public_embedding_models():
+        if item.get("enabled"):
+            return str(item["id"])
+    return DEFAULT_LOCAL_EMBEDDING_MODEL
+
+
+@app.get("/settings/local-embedding")
+def get_local_embedding_model(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    _ = auth
+    return {"model": _current_local_embedding_model(), "models": public_embedding_models()}
+
+
+@app.get("/settings/local-embedding/search")
+def search_local_embedding_models(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    q: str = "",
+) -> dict[str, Any]:
+    """Search Hugging Face sentence-transformer models."""
+    _ = auth
+    query = q.strip()
+    if len(query) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Type at least 2 characters to search.",
+        )
+    try:
+        response = requests.get(
+            "https://huggingface.co/api/models",
+            params={
+                "library": "sentence-transformers",
+                "search": query,
+                "limit": 8,
+                "sort": "downloads",
+            },
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not reach Hugging Face: {exc}",
+        ) from exc
+    if not response.ok:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Hugging Face search failed ({response.status_code}).",
+        )
+    payload = response.json()
+    results = []
+    if isinstance(payload, list):
+        for item in payload:
+            if isinstance(item, dict) and item.get("id"):
+                results.append({"id": item["id"], "label": item["id"]})
+    return {"results": results}
+
+
+@app.post("/settings/local-embedding")
+def add_local_embedding_model(
+    body: LocalEmbeddingRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    _ = auth
+    try:
+        models = add_embedding_model(body.model, body.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"model": _current_local_embedding_model(), "models": models}
+
+
+class LocalEmbeddingEnabledRequest(BaseModel):
+    model: str
+    enabled: bool
+
+
+@app.patch("/settings/local-embedding")
+def patch_local_embedding_model(
+    body: LocalEmbeddingEnabledRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+) -> dict[str, Any]:
+    _ = auth
+    try:
+        models = set_embedding_enabled(body.model.strip(), body.enabled)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found.") from exc
+    return {"model": _current_local_embedding_model(), "models": models}
+
+
+@app.delete("/settings/local-embedding")
+def remove_local_embedding_model(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    model: str = "",
+) -> dict[str, Any]:
+    _ = auth
+    try:
+        models = delete_embedding_model(model.strip())
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found.") from exc
+    return {"model": _current_local_embedding_model(), "models": models}
 
 
 @app.post("/settings/openrouter/{key_id}/active")

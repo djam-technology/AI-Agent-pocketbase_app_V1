@@ -415,6 +415,36 @@
         });
     }
 
+    async function getLocalEmbeddingModel() {
+        return aiFetch("/settings/local-embedding", { method: "GET" });
+    }
+
+    async function searchLocalEmbeddingModels(query) {
+        return aiFetch("/settings/local-embedding/search?q=" + encodeURIComponent(query), { method: "GET" });
+    }
+
+    async function addLocalEmbeddingModel(model) {
+        return aiFetch("/settings/local-embedding", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: model }),
+        });
+    }
+
+    async function setLocalEmbeddingEnabled(model, enabled) {
+        return aiFetch("/settings/local-embedding", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: model, enabled: !!enabled }),
+        });
+    }
+
+    async function deleteLocalEmbeddingModel(model) {
+        return aiFetch("/settings/local-embedding?model=" + encodeURIComponent(model), {
+            method: "DELETE",
+        });
+    }
+
     async function saveOpenRouterEmbeddingModel(embeddingModel) {
         return aiFetch("/settings/openrouter/model", {
             method: "PUT",
@@ -787,6 +817,11 @@
         getOpenRouterModel: getOpenRouterModel,
         saveOpenRouterModel: saveOpenRouterModel,
         saveOpenRouterEmbeddingModel: saveOpenRouterEmbeddingModel,
+        getLocalEmbeddingModel: getLocalEmbeddingModel,
+        searchLocalEmbeddingModels: searchLocalEmbeddingModels,
+        addLocalEmbeddingModel: addLocalEmbeddingModel,
+        setLocalEmbeddingEnabled: setLocalEmbeddingEnabled,
+        deleteLocalEmbeddingModel: deleteLocalEmbeddingModel,
         addLocalModel: addLocalModel,
         updateLocalModel: updateLocalModel,
         deleteLocalModel: deleteLocalModel,

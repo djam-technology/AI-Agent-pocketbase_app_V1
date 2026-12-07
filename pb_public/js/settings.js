@@ -44,6 +44,11 @@
     const openRouterKeyStatus = document.getElementById("openrouter-key-status");
     const openRouterKeySave = document.getElementById("openrouter-key-save");
     const localModelStatus = document.getElementById("local-model-status");
+    const localEmbeddingRows = document.getElementById("local-embedding-rows");
+    const localEmbeddingSearchForm = document.getElementById("local-embedding-search-form");
+    const localEmbeddingQuery = document.getElementById("local-embedding-query");
+    const localEmbeddingResults = document.getElementById("local-embedding-results");
+    const localEmbeddingStatus = document.getElementById("local-embedding-status");
 
     userLabelEl.textContent = App.currentUserLabel();
     logoutBtn.addEventListener("click", App.logout);
@@ -268,6 +273,132 @@
             showStatus(modelsStatusEl, "Could not load the online model: " + App.errorMessage(err), true);
         }
     }
+
+    function renderLocalEmbeddings(models) {
+        localEmbeddingRows.innerHTML = "";
+        if (!models.length) {
+            localEmbeddingRows.innerHTML = '<p style="color: var(--text-muted)">No local embedding models yet.</p>';
+            return;
+        }
+        for (const model of models) {
+            const row = document.createElement("div");
+            row.className = "session-row";
+            const info = document.createElement("div");
+            info.className = "session-info";
+            const name = document.createElement("div");
+            name.className = "session-name";
+            name.textContent = model.label;
+            const idEl = document.createElement("div");
+            idEl.className = "session-id";
+            idEl.textContent = model.id;
+            info.appendChild(name);
+            info.appendChild(idEl);
+            const actions = document.createElement("div");
+            actions.className = "session-actions";
+            const enabledLabel = document.createElement("label");
+            enabledLabel.className = "checkbox-row local-model-enabled";
+            const enabledCb = document.createElement("input");
+            enabledCb.type = "checkbox";
+            enabledCb.checked = !!model.enabled;
+            enabledLabel.appendChild(enabledCb);
+            enabledLabel.appendChild(document.createTextNode(" Show"));
+            enabledCb.addEventListener("change", async function () {
+                enabledCb.disabled = true;
+                try {
+                    const data = await App.setLocalEmbeddingEnabled(model.id, enabledCb.checked);
+                    renderLocalEmbeddings(data.models || []);
+                    showInlineStatus(localEmbeddingStatus, model.label + (enabledCb.checked ? " is shown." : " is hidden."), false);
+                } catch (err) {
+                    enabledCb.checked = !enabledCb.checked;
+                    showInlineStatus(localEmbeddingStatus, App.errorMessage(err), true);
+                } finally {
+                    enabledCb.disabled = false;
+                }
+            });
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "btn btn-danger";
+            remove.textContent = "Delete";
+            remove.addEventListener("click", async function () {
+                if (!window.confirm('Delete the embedding model "' + model.label + '" and its files?')) {
+                    return;
+                }
+                try {
+                    const data = await App.deleteLocalEmbeddingModel(model.id);
+                    renderLocalEmbeddings(data.models || []);
+                    showInlineStatus(localEmbeddingStatus, "Embedding model deleted.", false);
+                } catch (err) {
+                    showInlineStatus(localEmbeddingStatus, App.errorMessage(err), true);
+                }
+            });
+            actions.appendChild(enabledLabel);
+            actions.appendChild(remove);
+            row.appendChild(info);
+            row.appendChild(actions);
+            localEmbeddingRows.appendChild(row);
+        }
+    }
+
+    async function loadLocalEmbedding() {
+        try {
+            const data = await App.getLocalEmbeddingModel();
+            renderLocalEmbeddings(data.models || []);
+        } catch (err) {
+            showInlineStatus(localEmbeddingStatus, "Could not load local embedding models: " + App.errorMessage(err), true);
+        }
+    }
+
+    function renderEmbeddingSearch(results) {
+        localEmbeddingResults.innerHTML = "";
+        if (!results.length) {
+            localEmbeddingResults.innerHTML = '<p style="color: var(--text-muted)">No matching models.</p>';
+            return;
+        }
+        for (const result of results) {
+            const row = document.createElement("div");
+            row.className = "session-row";
+            const info = document.createElement("div");
+            info.className = "session-info";
+            const name = document.createElement("div");
+            name.className = "session-name";
+            name.textContent = result.id;
+            info.appendChild(name);
+            const add = document.createElement("button");
+            add.type = "button";
+            add.className = "btn btn-primary";
+            add.textContent = "Add model";
+            add.addEventListener("click", async function () {
+                add.disabled = true;
+                try {
+                    const data = await App.addLocalEmbeddingModel(result.id);
+                    renderLocalEmbeddings(data.models || []);
+                    showInlineStatus(localEmbeddingStatus, "Added " + result.id + ". It downloads on first use.", false);
+                } catch (err) {
+                    showInlineStatus(localEmbeddingStatus, App.errorMessage(err), true);
+                    add.disabled = false;
+                }
+            });
+            row.appendChild(info);
+            row.appendChild(add);
+            localEmbeddingResults.appendChild(row);
+        }
+    }
+
+    localEmbeddingSearchForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const query = localEmbeddingQuery.value.trim();
+        showInlineStatus(localEmbeddingStatus, "", false);
+        if (query.length < 2) {
+            showInlineStatus(localEmbeddingStatus, "Type at least 2 characters to search.", true);
+            return;
+        }
+        try {
+            const data = await App.searchLocalEmbeddingModels(query);
+            renderEmbeddingSearch(data.results || []);
+        } catch (err) {
+            showInlineStatus(localEmbeddingStatus, App.errorMessage(err), true);
+        }
+    });
 
     async function loadModelsSettings() {
         clearStatus(modelsStatusEl);
@@ -588,5 +719,6 @@
     });
 
     loadProfile();
+    loadLocalEmbedding();
     loadModelsSettings();
 })();

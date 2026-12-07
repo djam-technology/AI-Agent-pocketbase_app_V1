@@ -1,0 +1,14 @@
+[
+  {
+    "id": "intfloat/multilingual-e5-small",
+    "label": "Multilingual E5 Small",
+    "directory": "multilingual-e5-small",
+    "enabled": true
+  },
+  {
+    "id": "TaylorAI/bge-micro-v2",
+    "label": "BGE Micro v2 (English)",
+    "directory": "bge-micro-v2",
+    "enabled": true
+  }
+]

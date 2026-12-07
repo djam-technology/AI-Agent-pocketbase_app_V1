@@ -159,6 +159,20 @@
                             </form>
                             <div id="local-model-status" class="settings-save-status"></div>
                         </div>
+                        <div class="settings-sub">
+                            <h3>Local embedding model</h3>
+                            <p class="settings-hint">Shown on the Knowledge page when embeddings are built locally. Files stay under Local_llm/. Sentence Transformers models: <a href="https://huggingface.co/models?library=sentence-transformers&amp;sort=trending" target="_blank" rel="noopener noreferrer">huggingface.co/models</a></p>
+                            <div id="local-embedding-rows" class="settings-list"></div>
+                            <form id="local-embedding-search-form" class="settings-inline-form">
+                                <div class="form-group settings-grow">
+                                    <label for="local-embedding-query">Search Hugging Face</label>
+                                    <input class="text-input" type="text" id="local-embedding-query" placeholder="e.g. multilingual-e5" />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="local-embedding-search">Search models</button>
+                            </form>
+                            <div id="local-embedding-results" class="settings-list"></div>
+                            <div id="local-embedding-status" class="settings-save-status"></div>
+                        </div>
                     </div>
                 </section>
 
@@ -178,7 +192,7 @@
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
-    <script src="js/api.js?v=18"></script>
-    <script src="js/settings.js?v=20"></script>
+    <script src="js/api.js?v=20"></script>
+    <script src="js/settings.js?v=22"></script>
 </body>
 </html>

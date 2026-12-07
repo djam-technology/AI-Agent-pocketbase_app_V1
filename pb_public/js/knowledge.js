@@ -305,5 +305,27 @@
 
     prefillCompanyFromUser();
     refreshKnowledgeList();
+    async function loadDefaultLocalEmbedding() {
+        try {
+            const data = await App.getLocalEmbeddingModel();
+            const models = (data.models || []).filter(function (model) {
+                return model.enabled;
+            });
+            localEmbeddingModelInput.innerHTML = "";
+            for (const model of models) {
+                const option = document.createElement("option");
+                option.value = model.id;
+                option.textContent = model.label;
+                localEmbeddingModelInput.appendChild(option);
+            }
+            if (data.model) {
+                localEmbeddingModelInput.value = data.model;
+            }
+        } catch (_err) {
+            // Keep the options already in the page.
+        }
+    }
+
     updateEmbeddingOptions();
+    loadDefaultLocalEmbedding();
 })();
