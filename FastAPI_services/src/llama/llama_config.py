@@ -99,7 +99,7 @@ class LlamaConfig:
         models_dir: str = "Local_llm",
         env_file: Optional[Path] = None,
     ) -> "LlamaConfig":
-        """Load config from ``.env.example`` + ``.env`` + code defaults.
+        """Load config from ``.env`` and code defaults.
 
         Args:
             base_dir: Directory for relative paths (defaults to ``Path.cwd()``).

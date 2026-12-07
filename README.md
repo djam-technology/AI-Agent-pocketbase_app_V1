@@ -19,9 +19,9 @@ FastAPI ──► llama-server       (optional local GGUF chat via Local_llm/)
 FastAPI ──► Sentence Transformers (local knowledge-base embeddings)
 ```
 
-If you only have this folder, that is enough: download PocketBase, create the
-collections and API rules below, install the Python deps, configure any
-required OpenRouter API key, and run `./start_pocketbase_app.sh`.
+If you only have this folder, follow **Setup on a new PC** below: add the
+PocketBase executable, create `FastAPI_services/.venv`, create `.env` from
+`.env.example`, create the collections, then run `./start_pocketbase_app.sh`.
 
 ## PocketBase resources
 
@@ -36,28 +36,112 @@ required OpenRouter API key, and run `./start_pocketbase_app.sh`.
 |------|------|
 | `pb_public/` | Static web UI (login, chat, knowledge, settings) |
 | `pb_hooks/` | Kept for `--hooksDir` (chat hook removed; AI goes through FastAPI) |
-| `FastAPI_services/` | FastAPI app + teaching copy of Python AI/RAG classes |
+| `FastAPI_services/` | FastAPI app: chat, RAG, local models, and OpenRouter |
 | `PocketBase/` | PocketBase executable and its local database (`pb_data/`) |
 | `Local_llm/` | GGUF files, `models.json`, local embeddings, and llama.cpp build |
 | `start_pocketbase_app.sh` | Starts PocketBase **and** uvicorn together |
-| `.env.example` | Committed non-secret defaults (hosts, models, llama-server path) |
-| `.env` | Gitignored secrets — `OPENROUTER_API_KEY` only (plus optional overrides) |
+| `.env.example` | Template for `.env`. The app does not read this file |
+| `.env` | Gitignored local settings and the OpenRouter key |
 
-## Prerequisites
+## Setup on a new PC
 
-1. **PocketBase 0.39.x** executable. Download it from
-   [pocketbase.io](https://pocketbase.io/) or
-   [GitHub Releases](https://github.com/pocketbase/pocketbase/releases), then
-   place the executable at `PocketBase/pocketbase` inside this project.
-2. **Python 3.12+** and a venv (recommended).
-3. An **OpenRouter API key** ([openrouter.ai](https://openrouter.ai/)) if you
-   use **Online Models** chat or choose online knowledge-base embeddings.
-   Local embeddings use Sentence Transformers; the selected model downloads
-   on first use if it is not already under `Local_llm/`.
-4. (Optional) **llama.cpp** built with `llama-server` under
-   `Local_llm/llama.cpp/` if you want local GGUF chat from Settings → Language
-   models. The source/build is ignored by Git; install it locally as below.
-5. Bash (Linux/macOS; on Windows use WSL or Git Bash).
+Git does not contain the Python libraries, the PocketBase program, the database,
+or the model weights. Install those on each machine. After the one-time steps
+below, every later start is just `./start_pocketbase_app.sh`.
+
+### 1. Install the tools
+
+- **Python 3.12+**
+- **uv** ([docs.astral.sh/uv](https://docs.astral.sh/uv/)) — used to install the Python libraries
+- **Bash** (Linux or macOS; on Windows use WSL or Git Bash)
+- **PocketBase 0.39.x** from [pocketbase.io](https://pocketbase.io/) or
+  [GitHub Releases](https://github.com/pocketbase/pocketbase/releases)
+
+### 2. Put PocketBase in the project
+
+Unpack the download and place the executable at:
+
+```text
+PocketBase/pocketbase
+```
+
+The database is created next to it in `PocketBase/pb_data/` the first time the
+app starts. That folder is not in Git.
+
+### 3. Install the Python libraries
+
+From the project folder:
+
+```bash
+cd FastAPI_services
+python3 -m venv .venv
+source .venv/bin/activate
+uv pip install -r requirements.txt
+```
+
+This creates `FastAPI_services/.venv`. Git ignores it, so the installed
+libraries are not pushed. On Windows the activate command is
+`.venv\Scripts\activate`.
+
+### 4. Create `.env` from `.env.example`
+
+The app and `./start_pocketbase_app.sh` read only `.env`. They do not read
+`.env.example`. That example file is a template with the same settings and an
+empty API key.
+
+From the project folder:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env` and set `OPENROUTER_API_KEY`. You can also add the key later
+in **Settings → OpenRouter keys**; that writes it into `.env`. Online chat and
+online embeddings need an active key. Local chat and local embeddings do not.
+
+`.env` is gitignored. Do not commit it. Edit `.env` on each PC when a path or
+model id should differ from the template.
+
+### 5. Create the PocketBase collections
+
+Start the app once (step 7), open the admin UI at `http://127.0.0.1:8090/_/`,
+create a superuser, then create the collections and API rules in the next
+section.
+
+### 6. Add models only if you need them
+
+These files are not in Git. Download them on the machine that will run them.
+
+- **Local chat:** build `llama-server` (commands below) and add a `.gguf` file
+  in **Settings → Installed local models**.
+- **Local knowledge-base embeddings:** the first build downloads the selected
+  Sentence Transformers model into `Local_llm/` if it is not already there.
+- **Online chat and online embeddings:** set the model ids in Settings. No
+  local weight file is required.
+
+### 7. Start the app
+
+From the project folder:
+
+```bash
+./start_pocketbase_app.sh
+```
+
+The script looks for Python in this order:
+
+1. `PYTHON_BIN`, if you set it in `.env`
+2. `FastAPI_services/.venv/bin/python`
+3. `.venv/bin/python` in the project folder
+
+If that environment is missing, the script stops and prints the commands from
+step 3. It does not install the libraries for you, and it does not use the
+system Python.
+
+Then open **http://127.0.0.1:8090/** for the chat app. The admin UI at
+`http://127.0.0.1:8090/_/` uses a different login.
+
+Restart `./start_pocketbase_app.sh` after you change FastAPI Python code.
+Uvicorn is started without auto-reload.
 
 ## One-time PocketBase setup
 
@@ -154,35 +238,6 @@ Unprocessed documents are deleted without querying the `embeddings` collection;
 processed documents also require permission to list and delete their chunks,
 unless the document relation is configured to cascade deletes.
 
-### 3. Install Python deps
-
-```bash
-cd FastAPI_services
-python3 -m venv .venv          # or use an existing venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 4. Environment
-
-Non-secret defaults live in **`.env.example`** (committed). The start script
-and FastAPI load that file first, then gitignored **`.env`** for the API key
-and any local overrides.
-
-Create `.env` next to `start_pocketbase_app.sh` with **only** the secret:
-
-```bash
-OPENROUTER_API_KEY='sk-or-...'
-```
-
-Optional overrides (ports, model ids, llama-server path) can stay in `.env`
-if you need to differ from `.env.example`. The same names already have
-code defaults if both files omit them.
-
-PocketBase does **not** read these files itself; the start script sources
-them for both processes. Never put the API key in `pb_public/` or
-`.env.example`.
-
 ### Language and embedding models
 
 - **Online Models** — single chat entry using `OPENROUTER_MODEL`. Toggle visibility
@@ -239,25 +294,18 @@ cmake --build Local_llm/llama.cpp/build --target llama-server -j "$(nproc)"
 
 ## How to run
 
+After the setup above:
+
 ```bash
-cd "/path/to/AI Agent pocketbase_app"
-export PYTHON_BIN="/path/to/venv/bin/python"   # optional if python3 is enough
 ./start_pocketbase_app.sh
 ```
 
-The script:
+The script loads `.env` only, starts PocketBase, waits until
+`/api/health` succeeds, and starts FastAPI on port `8001`. Ctrl+C stops both.
 
-1. Loads `.env.example` then `.env`
-2. Starts PocketBase with this folder’s `pb_public` / `pb_hooks`
-3. Waits until `/api/health` is OK
-4. Starts uvicorn for `FastAPI_services/main:app` on port `8001`
-5. On Ctrl+C, stops both
-
-PocketBase uses its default database directory at `PocketBase/pb_data/`.
-Set `POCKETBASE_DIR` in `.env` only if you want to use another install folder.
-If you already have data in another PocketBase `pb_data/`, stop PocketBase
-before copying that directory into `PocketBase/pb_data/`; otherwise this setup
-will start with a new database.
+PocketBase stores data in `PocketBase/pb_data/`. Set `POCKETBASE_DIR` in `.env`
+only when the executable lives in another folder. Stop PocketBase before you
+copy an existing `pb_data/` directory into place.
 
 ### URLs (do not mix logins)
 
@@ -269,11 +317,6 @@ will start with a new database.
 
 If you see “Invalid login credentials” at `/_/#/login`, you are on the admin
 page. Use **http://127.0.0.1:8090/** for the chat UI.
-
-### After changing FastAPI Python code
-
-Restart `./start_pocketbase_app.sh`. Uvicorn is started **without** `--reload`,
-so a long-lived process keeps old code in memory.
 
 ## Pages
 

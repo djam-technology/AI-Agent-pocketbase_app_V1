@@ -9,7 +9,7 @@ without reshaping existing code:
 - ``openrouter_client``: Online Models chat + embeddings (OpenRouter).
 - ``llama``: local llama-server client / process helpers.
 - ``local_models_catalog``: Local_llm/ GGUF catalog (models.json).
-- ``env_load``: load ``.env.example`` then gitignored ``.env``.
+- ``env_load``: load gitignored ``.env``.
 - ``llama_runtime``: on-demand llama-server singleton for chat.
 - ``chat_session``: orchestration/memory glue, with optional RAG grounding.
 - ``vector_store``: knowledge-base ingestion (load/chunk/embed/store).

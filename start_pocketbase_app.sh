@@ -12,7 +12,7 @@ AI_SERVICE_HOST="${AI_SERVICE_HOST:-127.0.0.1}"
 AI_SERVICE_PORT="${AI_SERVICE_PORT:-8001}"
 POCKETBASE_URL="${POCKETBASE_URL:-http://127.0.0.1:8090}"
 
-# Public defaults (committed) then local secrets (gitignored).
+# Local settings live only in gitignored .env. .env.example is a template.
 source_env_file() {
     local path="$1"
     if [[ -f "$path" ]]; then
@@ -22,9 +22,7 @@ source_env_file() {
         set +a
     fi
 }
-ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
 ENV_FILE="$SCRIPT_DIR/.env"
-source_env_file "$ENV_EXAMPLE"
 source_env_file "$ENV_FILE"
 
 # Re-apply defaults in case .env cleared them, and strip accidental CR / quotes.
