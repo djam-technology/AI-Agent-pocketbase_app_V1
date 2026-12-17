@@ -480,7 +480,8 @@ page. Use **http://127.0.0.1:8090/** for the chat UI. The screens are in [The in
 
 This project is open source under the MIT License.
 
-Copyright (c) 2026 [Djam Technologies](https://github.com/djam-technology). Developed by [Youssoufa M.](https://github.com/usufcom).
+Copyright (c) 2026 [Djam Technologies](https://github.com/djam-technology). 
+Contact: [Youssoufa M.](https://github.com/usufcom).
 
 Permission is granted to use, copy, modify, merge, publish, distribute, sublicense, and sell copies of this application, provided the copyright notice and this permission notice are included in all copies or substantial portions of the software.
 
