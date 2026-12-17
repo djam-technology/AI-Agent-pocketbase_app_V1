@@ -1,14 +1,72 @@
 # PocketBase webapp + FastAPI AI service
 
+<p align="center">
+  <img src="demo_images/DjamAi%20Logo_V2.png" alt="DjamAI logo" width="300">
+</p>
+
 ## Introduction
 
-This folder is a **self-contained** teaching demo of an AI chat assistant with
-**RAG** (knowledge-base retrieval). It uses two local processes:
+This folder is a self-contained AI chat app. You sign in, choose a language model, and talk to it. A reply can use a company knowledge base, and an attached image is read as text before the model answers.
 
-1. **PocketBase** — static HTML/CSS/JS UI (`pb_public/`), authentication, and
-   collections (`users`, `chathistory`, `documents`, `embeddings`)
-2. **FastAPI** (`FastAPI_services/`) — all LLM / RAG work: chat, retrieve, and
-   knowledge-base build, using the Python classes under `FastAPI_services/src/`
+<p align="center">
+  <img src="demo_images/pocketbase_AI_Chat_App_Architecture.jpeg" alt="Architecture of the system" width="500">
+</p>
+
+## Jump to a spesific section:
+1. [The interface](#the-interface)  
+2. [How it works](#how-it-works) 
+3. [Setup on a new PC](#setup-on-a-new-pc)
+
+## The interface
+
+Open **http://127.0.0.1:8090/** after installing and running (see how to set it up [here](#setup-on-a-new-pc)). That address is the chat app. The PocketBase Admin screen at `http://127.0.0.1:8090/_/` is a different login.
+
+### Sign in
+
+![Sign-in page](demo_images/login_page.png)
+
+*Sign in with a PocketBase user, or create an account. This is not the Admin login.*
+
+### Chat
+
+![Chat page with a conversation and export buttons](demo_images/chat_interface1.png)
+
+*The chat page. The sidebar holds saved chats, the language model, and the optional knowledge base. Each assistant reply has Copy, Excel / CSV, and Word.*
+
+![Chat list with rename, share, and delete](demo_images/chat_list_and_history.png)
+
+*Each saved chat can be renamed, shared, or deleted.*
+
+![Language model menu in the chat sidebar](demo_images/LLM_selection.png)
+
+*The language-model menu lists Online Models and each local model marked Show in chat.*
+
+Attach or paste a PNG, JPG, JPEG, or WEBP (up to 8 MB). The image is not stored. If the picture has no readable text, the request stops with an error.
+
+### Knowledge
+
+![Knowledge page for browsing and building a knowledge base](demo_images/knowledge_base_managment_page.png)
+
+*Knowledge is split into Browse and Build. Build takes a document plus an embedding provider and model.*
+
+### Settings
+
+![Online model settings: OpenRouter key, chat model, and embedding model](demo_images/online_llm_mangement.png)
+
+*Online models. Add an OpenRouter key, then save the chat model and the embedding model separately.*
+
+![Local GGUF models and local embedding models](demo_images/local_llm_management.png)
+
+*Local models. Show or delete a GGUF file, add another one, and manage the local embedding models used by the knowledge base.*
+
+The Settings page also holds the user profile, including the company name, and the controls to clear or delete chat sessions.
+
+## How it works
+
+Two local processes serve the screens above:
+
+1. **PocketBase** — the pages in `pb_public/`, authentication, and the collections `users`, `chathistory`, `documents`, and `embeddings`.
+2. **FastAPI** (`FastAPI_services/`) — chat, retrieval, and knowledge-base builds, using the Python classes under `FastAPI_services/src/`.
 
 ```text
 Browser ──► PocketBase :8090   (login, sessions, history, KB browse via JS SDK)
@@ -19,9 +77,53 @@ FastAPI ──► llama-server       (optional local GGUF chat via Local_llm/)
 FastAPI ──► Sentence Transformers (local knowledge-base embeddings)
 ```
 
-If you only have this folder, follow **Setup on a new PC** below: add the
-PocketBase executable, create `FastAPI_services/.venv`, create `.env` from
-`.env.example`, create the collections, then run `./start_pocketbase_app.sh`.
+![Architecture of the PocketBase chat app and the FastAPI AI service](demo_images/pocketbase_AI_Chat_App_Architecture.jpeg)
+
+*The browser talks to PocketBase for login and stored data, and to FastAPI for chat, retrieval, and knowledge-base builds. FastAPI then calls OpenRouter, a local GGUF model, local embeddings, or Tesseract.*
+
+### Pages and routes
+
+| Page | File | What it does |
+|------|------|----------------|
+| Sign in | `index.html` | Log in or create a PocketBase user |
+| Chat | `chat.html` | Sessions, streaming replies, optional RAG, image OCR, and browser downloads |
+| Knowledge | `knowledge.html` | Browse, build, and delete company knowledge bases |
+| Settings | `settings.html` | Profile, OpenRouter keys, and local or online models |
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/health` | no | Liveness |
+| POST | `/chat` | Bearer PB JWT | Non-streaming chat |
+| POST | `/v1/chat/completions` | Bearer PB JWT | Streaming chat used by the chat page. An attached image is read with Tesseract first; the model receives the question plus that text. |
+| POST | `/retrieve` | Bearer PB JWT | Cosine search over `embeddings` |
+| POST | `/build` | Bearer PB JWT | Ingest a file into `documents` + `embeddings` |
+
+Python for the AI service lives only under `FastAPI_services/` (including `FastAPI_services/src/`).
+
+### Prompts
+
+Chat wording is in `FastAPI_services/prompts.json`, not in `.env`.
+
+| Key | When it is used |
+|-----|-----------------|
+| `chat_system_prompt` | Every chat turn, including ordinary text chat and RAG |
+| `image_ocr_prompt` | Only after Tesseract has read an attached image. It is appended to that turn's user message |
+
+The image prompt is general. It tells the model to follow the user's question, answer once, keep values as written, and not invent missing text. It does not force an invoice, table, JSON, or CSV layout. Image turns also use a colder sampling setting (temperature 0, a 2048-token cap, and a repeat penalty). Other chat turns keep their normal sampling.
+
+Restart `./start_pocketbase_app.sh` after editing `prompts.json`. The file is read when a request starts, but uvicorn is not started with auto-reload.
+
+### How knowledge-base RAG works
+
+1. On the Knowledge page, upload a supported file and choose the embedding provider and model. Supported formats are PDF, DOCX, TXT, JSON, XLSX, XLS, and common images. A scanned PDF or image is read with Tesseract when the file has no text layer.
+2. The service extracts text, splits it into overlapping chunks (default: 1,000 tokens with 200-token overlap), and embeds the chunks in batches.
+3. Only after chunk embedding succeeds does the service create the document record. It stores the vectors and chunk text in the PocketBase `embeddings` collection, tagged by company, topic, user, source metadata, and embedding provider/model. After saving chunks, it sets the document's `processed` flag.
+4. With **Ground with knowledge base (RAG)** enabled, each chat turn embeds the current question with the model used by that knowledge base, searches the selected company/topic chunks using cosine similarity, and places the highest-ranked five chunks into that turn's system prompt.
+5. The selected chat language model receives that prompt along with the chat history and produces the answer. The Chat page's **Sources** panel displays retrieved chunk text and similarity scores for inspection.
+
+`ChatSession` handles retrieval and prompt construction, then calls the selected chat model. The Sources panel is populated by a separate `/retrieve` request made by the browser; the chat request performs retrieval again for its own prompt.
+
+Retrieval provides evidence to the language model. It does not guarantee that the model will interpret every detail correctly. Small local chat models can misread times, dates, or tables even when the Sources panel shows the relevant text. Check the retrieved chunks, ask a more precise question, or select a stronger chat model when exact details matter. If RAG retrieval fails or returns no usable context, chat reports an error instead of continuing without grounding.
 
 ## PocketBase resources
 
@@ -43,6 +145,7 @@ PocketBase executable, create `FastAPI_services/.venv`, create `.env` from
 | `.env.example` | Template for `.env`. The app does not read this file |
 | `.env` | Gitignored local settings and the OpenRouter key |
 | `FastAPI_services/prompts.json` | Chat system prompt and the image OCR prompt |
+| `demo_images/` | Logo, architecture diagram, and screenshots used in this README |
 
 ## Setup on a new PC
 
@@ -268,7 +371,16 @@ Unprocessed documents are deleted without querying the `embeddings` collection;
 processed documents also require permission to list and delete their chunks,
 unless the document relation is configured to cascade deletes.
 
+#### Build and permission troubleshooting
+
+- The **Also upload the file** checkbox only stores the original source file in the `documents.file` field. It is not required for extraction, chunking, or embedding.
+- The `documents` **Update** rule is required to mark a successfully embedded document as processed. If PocketBase denies that final update, chunks may already have been saved while the document remains unprocessed. Fix the rule, then mark the existing document processed in Admin. Do not rebuild unless you first remove its existing chunks.
+- Delete rules must not reference `@request.body.*` because delete requests have no body.
+- If a document is visible but deletion returns “The requested resource wasn't found,” verify the `documents` **Delete** rule. Deleting a processed document also requires permission to list and delete its embedding chunks unless the `document` relation cascades deletes.
+
 ### Language and embedding models
+
+The Settings screens are in [The interface](#the-interface).
 
 - **Online Models** — one chat entry using `OPENROUTER_MODEL`. The reply streams
   into the chat as OpenRouter sends tokens. Toggle visibility in
@@ -348,99 +460,7 @@ copy an existing `pb_data/` directory into place.
 | http://127.0.0.1:8001/health | FastAPI liveness | none |
 
 If you see “Invalid login credentials” at `/_/#/login`, you are on the admin
-page. Use **http://127.0.0.1:8090/** for the chat UI.
-
-## Prompts
-
-Chat wording is in `FastAPI_services/prompts.json`, not in `.env`.
-
-| Key | When it is used |
-|-----|-----------------|
-| `chat_system_prompt` | Every chat turn, including ordinary text chat and RAG |
-| `image_ocr_prompt` | Only after Tesseract has read an attached image. It is appended to that turn's user message |
-
-The image prompt is general. It tells the model to follow the user's question, answer once, keep values as written, and not invent missing text. It does not force an invoice, table, JSON, or CSV layout. Image turns also use a colder sampling setting (temperature 0, a 2048-token cap, and a repeat penalty). Other chat turns keep their normal sampling.
-
-Restart `./start_pocketbase_app.sh` after editing `prompts.json`. The file is read when a request starts, but uvicorn is not started with auto-reload.
-
-## Pages
-
-- `index.html` — login / create account
-- `chat.html` — sessions + chat; optional RAG (company/topic) via FastAPI.
-  Attach or paste a PNG, JPG, JPEG, or WEBP (up to 8 MB). Tesseract reads it,
-  then the selected text model answers from that text and the user's question.
-  The image is not stored. If no text is found, the request stops with an error.
-  Each assistant reply has **Copy**, **Excel / CSV** (`reply.csv`), and **Word**
-  (`reply.doc`). Pipe-separated lines become a table in those files. Those
-  downloads happen in the browser.
-- `knowledge.html` — build / browse / delete company knowledge bases
-- `settings.html` — profile (including `company`) and session clear/delete
-
-## FastAPI routes
-
-| Method | Path | Auth | Purpose |
-|--------|------|------|---------|
-| GET | `/health` | no | Liveness |
-| POST | `/chat` | Bearer PB JWT | Non-streaming chat |
-| POST | `/v1/chat/completions` | Bearer PB JWT | Streaming chat used by the chat page. An attached image is read with Tesseract first; the model receives the question plus that text. |
-| POST | `/retrieve` | Bearer PB JWT | Cosine search over `embeddings` |
-| POST | `/build` | Bearer PB JWT | Ingest a file into `documents` + `embeddings` |
-
-Python for the AI sidecar lives only under `FastAPI_services/` (including
-`FastAPI_services/src/`).
-
-### How knowledge-base RAG works
-
-1. On the Knowledge page, upload a supported file and choose the embedding
-   provider/model. Supported formats are PDF, DOCX, TXT, JSON, XLSX, XLS, and
-   common images. A scanned PDF or image is read with Tesseract when the file
-   has no text layer.
-2. The service extracts text, splits it into overlapping chunks (default:
-   1,000 tokens with 200-token overlap), and embeds the chunks in batches.
-3. Only after chunk embedding succeeds does the service create the document
-   record. It stores the vectors and chunk text in the PocketBase
-   `embeddings` collection, tagged by company, topic, user, source metadata,
-   and embedding provider/model. After saving chunks, it sets the document's
-   `processed` flag.
-4. With **Ground with knowledge base (RAG)** enabled, each chat turn embeds the
-   current question with the model used by that knowledge base, searches the
-   selected company/topic chunks using cosine similarity, and places the
-   highest-ranked five chunks into that turn's system prompt.
-5. The selected chat language model receives that prompt along with the chat
-   history and produces the answer. The Chat page's **Sources** panel displays
-   retrieved chunk text and similarity scores for inspection.
-
-FastAPI's
-`ChatSession` handles retrieval and prompt construction, then calls the
-selected chat model. The Sources panel is populated by a separate `/retrieve`
-request made by the browser; the `/chat` request performs retrieval again for
-its own prompt.
-
-Retrieval provides evidence to the language model; it does not guarantee that
-the model will interpret every detail correctly. Small local chat models can
-misread times, dates, or tables even when the Sources panel shows the relevant
-text. Check the retrieved chunks, ask a more precise question, or select a
-stronger chat model when exact details matter. If RAG retrieval fails or
-returns no usable context, chat now reports an error instead of silently
-continuing without grounding.
-
-#### Build and permission troubleshooting
-
-- The **Also upload the file** checkbox only stores the original source file
-  in the `documents.file` field; it is not required for extraction, chunking,
-  or embedding.
-- The `documents` collection's company-scoped **Update** rule is required to
-  mark a successfully embedded document as processed. If PocketBase denies
-  that final update, chunks may already have been saved while the document
-  remains unprocessed. Fix the rule, then mark the existing document processed
-  in Admin; do not rebuild unless you first remove its existing chunks.
-- For both `documents` and `embeddings`, use company-scoped **List / View**,
-  **Create**, and **Update / Delete** rules as shown above. Delete rules must
-  not reference `@request.body.*` because delete requests have no body.
-- If a document is visible but deletion returns “The requested resource wasn't
-  found,” verify the `documents` **Delete** rule. Deleting processed documents
-  also requires permission to list and delete their embedding chunks unless
-  the `document` relation is configured to cascade deletes.
+page. Use **http://127.0.0.1:8090/** for the chat UI. The screens are in [The interface](#the-interface).
 
 ## Known limitations
 
@@ -451,3 +471,13 @@ continuing without grounding.
   [How knowledge-base RAG works](#how-knowledge-base-rag-works).
 - Chat images are read as text with Tesseract (`eng+fra`). A blurry image, handwriting, or a photo with no printed text can fail or come back incomplete. The model is not shown the image.
 - `prompts.json` is read by the FastAPI process. Restart `./start_pocketbase_app.sh` after changing it.
+
+## License
+
+This project is open source under the MIT License.
+
+Copyright (c) 2026 DjamAI
+
+Permission is granted to use, copy, modify, merge, publish, distribute, sublicense, and sell copies of this application, provided the copyright notice and this permission notice are included in all copies or substantial portions of the software.
+
+The software is provided "as is", without warranty of any kind. PocketBase, llama.cpp, Tesseract, the Python libraries, and any downloaded model weights keep their own licenses. Those weights are not part of this license.
