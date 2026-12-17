@@ -4,6 +4,10 @@
   <img src="demo_images/DjamAi%20Logo_V2.png" alt="DjamAI logo" width="300">
 </p>
 
+DjamAI is developed by [Djam Technologies](https://github.com/djam-technology) ([LinkedIn](https://www.linkedin.com/company/djam-technologies/)).
+
+Author: [Youssoufa M.](https://github.com/usufcom) ([LinkedIn](https://www.linkedin.com/in/usufcom/)).
+
 ## Introduction
 
 This folder is a self-contained AI chat app. You sign in, choose a language model, and talk to it. A reply can use a company knowledge base, and an attached image is read as text before the model answers.
@@ -476,7 +480,7 @@ page. Use **http://127.0.0.1:8090/** for the chat UI. The screens are in [The in
 
 This project is open source under the MIT License.
 
-Copyright (c) 2026 DjamAI
+Copyright (c) 2026 [Djam Technologies](https://github.com/djam-technology). Developed by [Youssoufa M.](https://github.com/usufcom).
 
 Permission is granted to use, copy, modify, merge, publish, distribute, sublicense, and sell copies of this application, provided the copyright notice and this permission notice are included in all copies or substantial portions of the software.
 
