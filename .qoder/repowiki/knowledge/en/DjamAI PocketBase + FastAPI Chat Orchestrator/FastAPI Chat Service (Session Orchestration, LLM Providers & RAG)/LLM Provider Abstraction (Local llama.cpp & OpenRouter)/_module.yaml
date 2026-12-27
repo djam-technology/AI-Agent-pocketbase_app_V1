@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: fastapi_service/llm_providers
+title: LLM Provider Abstraction (Local llama.cpp & OpenRouter)
+scope:
+    - FastAPI_services/src/llama/
+    - FastAPI_services/src/openrouter_client.py
+    - FastAPI_services/src/openrouter_keys.py
+source_files: []
+depends_on: []
+related_to:
+    - path: fastapi_service/chat_session_orchestration

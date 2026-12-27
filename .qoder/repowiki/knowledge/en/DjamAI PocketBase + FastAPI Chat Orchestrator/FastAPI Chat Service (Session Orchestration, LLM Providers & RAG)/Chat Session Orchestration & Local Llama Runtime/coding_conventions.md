@@ -1,0 +1,5 @@
+- External dependencies (storage, LLM client, RAG retriever) are passed through the constructor rather than imported, keeping `ChatSession` backend-agnostic.
+- Every public method that touches a session validates `self.user_id` / `self.session_id` and raises `ChatSessionError` when no active session exists.
+- Conversation turns are split into `begin_turn` (persist user, build payload) and `finish_turn` (persist assistant reply) to support streaming callers that may mutate the last user message (e.g. multimodal parts).
+- Module-level singletons in `llama_runtime` are guarded by a module-level `threading.Lock` and updated atomically inside the lock block.
+- Prompt text is externalized to `prompts.json` instead of being hard-coded in Python.

@@ -1,0 +1,1 @@
+HTTP calls use the synchronous `requests` library; local server is launched via `subprocess.Popen` and health-checked over HTTP; config is read through `..env_load.load_app_env`; secrets are stored in a JSON file plus `.env`.

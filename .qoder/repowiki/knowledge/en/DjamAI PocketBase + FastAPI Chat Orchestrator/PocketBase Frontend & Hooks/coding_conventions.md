@@ -1,0 +1,2 @@
+- Hook code lives in `.pb.js` files under `pb_hooks/` and uses the global `routerUse` function to register middleware that calls `e.next()` to continue the chain.
+- Frontend configuration is exposed through a single `app-config.js` that sets a `window.*` variable with an origin-relative fallback before other scripts run.

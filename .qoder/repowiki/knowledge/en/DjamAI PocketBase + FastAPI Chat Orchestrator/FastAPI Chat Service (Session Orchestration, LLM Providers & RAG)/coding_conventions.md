@@ -1,0 +1,4 @@
+- LLM backends are selected at construction time by implementing the `ChatLLM` Protocol (`generate(messages) -> str`) rather than subclassing a base class.
+- Cross-layer errors are raised from `src/exceptions.py` (`ChatSessionError`, `RAGError`) and `llama/exceptions.py` (`LlamaServerError`) instead of returning error codes.
+- Process-wide state (the managed `LlamaServerManager` and currently loaded model/mmproj paths) is guarded by a module-level `threading.Lock` and global variables in `llama_runtime.py`.
+- Optional dependencies (e.g. `RAG`) are imported inside `TYPE_CHECKING` blocks to avoid hard import cycles between `chat_session.py` and `rag.py`.

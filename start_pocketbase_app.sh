@@ -8,9 +8,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AI_DIR="$SCRIPT_DIR/FastAPI_services"
 
 POCKETBASE_DIR="${POCKETBASE_DIR:-$SCRIPT_DIR/PocketBase}"
+POCKETBASE_HOST="${POCKETBASE_HOST:-127.0.0.1}"
+POCKETBASE_PORT="${POCKETBASE_PORT:-8090}"
 AI_SERVICE_HOST="${AI_SERVICE_HOST:-127.0.0.1}"
 AI_SERVICE_PORT="${AI_SERVICE_PORT:-8001}"
-POCKETBASE_URL="${POCKETBASE_URL:-http://127.0.0.1:8090}"
+POCKETBASE_URL="${POCKETBASE_URL:-http://${POCKETBASE_HOST}:${POCKETBASE_PORT}}"
 
 # Local settings live only in gitignored .env. .env.example is a template.
 source_env_file() {
@@ -34,15 +36,19 @@ strip_env() {
     printf '%s' "$v"
 }
 
+POCKETBASE_HOST="$(strip_env "${POCKETBASE_HOST:-127.0.0.1}")"
+POCKETBASE_PORT="$(strip_env "${POCKETBASE_PORT:-8090}")"
 AI_SERVICE_HOST="$(strip_env "${AI_SERVICE_HOST:-127.0.0.1}")"
 AI_SERVICE_PORT="$(strip_env "${AI_SERVICE_PORT:-8001}")"
 POCKETBASE_DIR="$(strip_env "${POCKETBASE_DIR:-$SCRIPT_DIR/PocketBase}")"
 if [[ "$POCKETBASE_DIR" != /* ]]; then
     POCKETBASE_DIR="$SCRIPT_DIR/$POCKETBASE_DIR"
 fi
-POCKETBASE_URL="$(strip_env "${POCKETBASE_URL:-http://127.0.0.1:8090}")"
+POCKETBASE_URL="$(strip_env "${POCKETBASE_URL:-http://${POCKETBASE_HOST}:${POCKETBASE_PORT}}")"
 POCKETBASE_URL="${POCKETBASE_URL%/}"
 export POCKETBASE_URL
+export POCKETBASE_HOST
+export POCKETBASE_PORT
 export AI_SERVICE_HOST
 export AI_SERVICE_PORT
 export OPENROUTER_API_KEY="$(strip_env "${OPENROUTER_API_KEY:-}")"
@@ -51,6 +57,11 @@ export OPENROUTER_EMBEDDING_MODEL="$(strip_env "${OPENROUTER_EMBEDDING_MODEL:-}"
 if [[ -z "$OPENROUTER_API_KEY" ]]; then
     echo "Warning: OPENROUTER_API_KEY is not set; online chat and embeddings will be unavailable." >&2
 fi
+
+# Tell the browser which port the FastAPI AI service uses, so no port is
+# hardcoded in the frontend JS. The host always follows the page's hostname.
+mkdir -p "$SCRIPT_DIR/pb_public"
+printf 'window.AI_SERVICE_URL = window.AI_SERVICE_URL || (window.location.protocol + "//" + window.location.hostname + ":%s");\n' "$AI_SERVICE_PORT" > "$SCRIPT_DIR/pb_public/app-config.js"
 
 # Only export optional llama settings when non-empty so Python defaults still apply.
 # (Exporting "" makes os.getenv return empty string and breaks int()/float().)
@@ -124,11 +135,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "Starting PocketBase (web app: $SCRIPT_DIR)"
+echo "Starting PocketBase on ${POCKETBASE_HOST}:${POCKETBASE_PORT} (web app: $SCRIPT_DIR)"
 echo "Database: $POCKETBASE_DIR/pb_data (default --dir)"
 (
     cd "$POCKETBASE_DIR"
     exec "$POCKETBASE_BIN" serve \
+        --http="${POCKETBASE_HOST}:${POCKETBASE_PORT}" \
         --publicDir="$SCRIPT_DIR/pb_public" \
         --hooksDir="$SCRIPT_DIR/pb_hooks" \
         --hooksWatch=true

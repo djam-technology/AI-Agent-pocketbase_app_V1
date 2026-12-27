@@ -1,0 +1,3 @@
+- Runtime configuration lives only in `.env` (loaded by the launcher); `.env.example` is a committed template and never read at runtime.
+- Host and port values are parameterized per-process (`POCKETBASE_*`, `AI_SERVICE_*`, `LLAMA_SERVER_*`) so multiple projects can coexist on different loopback IPs without mixing logins or caches.
+- Frontend addresses are not hard-coded: the launcher generates `pb_public/app-config.js` from `AI_SERVICE_PORT` and the browser derives the PocketBase origin from `window.location`.

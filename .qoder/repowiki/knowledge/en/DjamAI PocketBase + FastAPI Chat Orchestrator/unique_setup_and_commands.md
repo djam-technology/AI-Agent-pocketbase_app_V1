@@ -1,0 +1,1 @@
+Single entry point: copy `.env.example` → `.env`, install PocketBase into `PocketBase/`, create a venv under `FastAPI_services/` and run `uv pip install -r requirements.txt`, then launch everything with `./start_pocketbase_app.sh` from the project root. Re-run the same script after editing `prompts.json` or changing `.env`; Ctrl+C stops both processes.

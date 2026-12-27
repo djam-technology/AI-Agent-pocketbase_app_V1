@@ -1,0 +1,1 @@
+`ensure_model` requires a real GGUF file under the app's `Local_llm/` directory (the placeholder `.placeholder.gguf` is only used until `ensure_model` replaces it before starting the server). Call `stop_runtime()` during application shutdown to release the managed llama-server process.

@@ -16,14 +16,14 @@ This folder is a self-contained AI chat app. You sign in, choose a language mode
   <img src="demo_images/pocketbase_AI_Chat_App_Architecture.jpeg" alt="Architecture of the system" width="500">
 </p>
 
-## Jump to a spesific section:
+## Jump to a specific section:
 1. [The interface](#the-interface)  
 2. [How it works](#how-it-works) 
 3. [Setup on a new PC](#setup-on-a-new-pc)
 
 ## The interface
 
-Open **http://127.0.0.1:8090/** after installing and running (see how to set it up [here](#setup-on-a-new-pc)). That address is the chat app. The PocketBase Admin screen at `http://127.0.0.1:8090/_/` is a different login.
+Open **http://127.0.0.1:8090/** after installing and running (see how to set it up [here](#setup-on-a-new-pc)). That is the default address; the start script prints the exact URL from your `.env`. The PocketBase Admin screen at `http://127.0.0.1:8090/_/` is a different login.
 
 ### Sign in
 
@@ -85,6 +85,23 @@ FastAPI ──► Sentence Transformers (local knowledge-base embeddings)
 
 *The browser talks to PocketBase for login and stored data, and to FastAPI for chat, retrieval, and knowledge-base builds. FastAPI then calls OpenRouter, a local GGUF model, local embeddings, or Tesseract.*
 
+### Configuration and isolation
+
+Everything is relative to the project folder and controlled from `.env` (see [`.env.example`](.env.example) for every key):
+
+| Setting | Default | What it controls |
+|---------|---------|------------------|
+| `POCKETBASE_HOST` / `POCKETBASE_PORT` | `127.0.0.1` / `8090` | Where PocketBase serves the web app and API (`--http`) |
+| `POCKETBASE_URL` | `http://127.0.0.1:8090` | URL the launcher health-checks, and the origin FastAPI derives its CORS policy from |
+| `AI_SERVICE_HOST` / `AI_SERVICE_PORT` | `127.0.0.1` / `8001` | Where FastAPI listens |
+| `LLAMA_SERVER_HOST` / `LLAMA_SERVER_PORT` | `127.0.0.1` / `8080` | Where local `llama-server` is started and contacted |
+
+- **No hardcoded addresses in the frontend.** On each start, `start_pocketbase_app.sh` writes `pb_public/app-config.js` (gitignored) with `window.AI_SERVICE_URL` built from the page's own hostname and `AI_SERVICE_PORT`. `pb_public/js/api.js` uses the page origin for PocketBase and that config for FastAPI.
+- **CORS follows `.env`.** FastAPI allows only the origins derived from `POCKETBASE_URL` (that origin plus loopback aliases `127.0.0.1`/`localhost` on the same port, and any `CORS_ORIGINS` entries).
+- **No stale browser cache.** `pb_hooks/no-cache.pb.js` adds `Cache-Control: no-store` to the static web app (everything except `/api/` and `/_/`), so an old frontend cannot stay cached if another app later uses the same address.
+- **Running alongside other local projects.** Give each project its own loopback IP and/or ports in its `.env`, for example `POCKETBASE_HOST='127.0.0.2'`, `POCKETBASE_URL='http://127.0.0.2:8095'`, `AI_SERVICE_HOST='127.0.0.2'`, `AI_SERVICE_PORT='8005'`, `LLAMA_SERVER_HOST='127.0.0.2'`, `LLAMA_SERVER_PORT='8085'`. Different IPs are separate browser origins, so logins and caches never mix.
+- **Portable copy.** Paths in `.env` are relative to the project folder. `.venv/`, `pb_data/`, and model weights are machine-specific and not in Git; recreate `.venv` on a new PC (see [Setup on a new PC](#setup-on-a-new-pc)).
+
 ### Pages and routes
 
 | Page | File | What it does |
@@ -141,13 +158,14 @@ Retrieval provides evidence to the language model. It does not guarantee that th
 | Path | Role |
 |------|------|
 | `pb_public/` | Static web UI (login, chat, knowledge, settings) |
-| `pb_hooks/` | Kept for `--hooksDir` (chat hook removed; AI goes through FastAPI) |
+| `pb_hooks/` | PocketBase JS hooks: `no-cache.pb.js` disables browser caching for the web app |
 | `FastAPI_services/` | FastAPI app: chat, RAG, local models, and OpenRouter |
 | `PocketBase/` | PocketBase executable and its local database (`pb_data/`) |
 | `Local_llm/` | GGUF files, `models.json`, local embeddings, and llama.cpp build |
 | `start_pocketbase_app.sh` | Starts PocketBase **and** uvicorn together |
 | `.env.example` | Template for `.env`. The app does not read this file |
 | `.env` | Gitignored local settings and the OpenRouter key |
+| `pb_public/app-config.js` | Generated at each start from `AI_SERVICE_PORT` (gitignored) |
 | `FastAPI_services/prompts.json` | Chat system prompt and the image OCR prompt |
 | `demo_images/` | Logo, architecture diagram, and screenshots used in this README |
 
@@ -167,14 +185,16 @@ below, every later start is just `./start_pocketbase_app.sh`.
 
 ### 2. Put PocketBase in the project
 
-Unpack the download and place the executable at:
+Unpack the download into `PocketBase/`, for example:
 
 ```text
-PocketBase/pocketbase
+PocketBase/pocketbase_0.39.8_linux_amd64/pocketbase
 ```
 
-The database is created next to it in `PocketBase/pb_data/` the first time the
-app starts. That folder is not in Git.
+Point `POCKETBASE_DIR` in `.env` at that folder (the template already uses
+`PocketBase/pocketbase_0.39.8_linux_amd64`). The database is created next to the
+executable in `pb_data/` inside that folder the first time the app starts. That
+folder is not in Git.
 
 ### 3. Install the Python libraries
 
@@ -235,6 +255,12 @@ Then open `.env` and set `OPENROUTER_API_KEY`. Chat wording is separate: edit
 See [Prompts](#prompts). You can also add the key later
 in **Settings → OpenRouter keys**; that writes it into `.env`. Online chat and
 online embeddings need an active key. Local chat and local embeddings do not.
+
+The template also lists the host and port settings (`POCKETBASE_HOST`,
+`POCKETBASE_PORT`, `POCKETBASE_URL`, `AI_SERVICE_HOST`, `AI_SERVICE_PORT`, and the
+`LLAMA_SERVER_*` keys). Defaults are `127.0.0.1` with ports `8090`, `8001`, and
+`8080`. If another local app already uses them, pick a free loopback IP/ports —
+see [Configuration and isolation](#configuration-and-isolation).
 
 `.env` is gitignored. Do not commit it. Edit `.env` on each PC when a path or
 model id should differ from the template.
@@ -448,14 +474,21 @@ After the setup above:
 ./start_pocketbase_app.sh
 ```
 
-The script loads `.env` only, starts PocketBase, waits until
-`/api/health` succeeds, and starts FastAPI on port `8001`. Ctrl+C stops both.
+The script loads `.env` only, starts PocketBase on
+`POCKETBASE_HOST:POCKETBASE_PORT`, waits until `${POCKETBASE_URL}/api/health`
+succeeds, writes `pb_public/app-config.js` from `AI_SERVICE_PORT`, and starts
+FastAPI on `AI_SERVICE_HOST:AI_SERVICE_PORT` (default `127.0.0.1:8001`). Ctrl+C
+stops both. The script prints the exact URLs it is using at startup.
 
-PocketBase stores data in `PocketBase/pb_data/`. Set `POCKETBASE_DIR` in `.env`
-only when the executable lives in another folder. Stop PocketBase before you
-copy an existing `pb_data/` directory into place.
+PocketBase stores data in `pb_data/` inside `POCKETBASE_DIR` (by default
+`PocketBase/pocketbase_0.39.8_linux_amd64/pb_data/`). Set `POCKETBASE_DIR` in
+`.env` only when the executable lives in another folder. Stop PocketBase before
+you copy an existing `pb_data/` directory into place.
 
 ### URLs (do not mix logins)
+
+The table shows the `.env` defaults. If you changed the host or ports, use the
+URLs printed by `./start_pocketbase_app.sh`.
 
 | URL | What it is | Credentials |
 |-----|------------|-------------|
@@ -464,7 +497,8 @@ copy an existing `pb_data/` directory into place.
 | http://127.0.0.1:8001/health | FastAPI liveness | none |
 
 If you see “Invalid login credentials” at `/_/#/login`, you are on the admin
-page. Use **http://127.0.0.1:8090/** for the chat UI. The screens are in [The interface](#the-interface).
+page. Use **http://127.0.0.1:8090/** (or your configured address) for the chat
+UI. The screens are in [The interface](#the-interface).
 
 ## Known limitations
 

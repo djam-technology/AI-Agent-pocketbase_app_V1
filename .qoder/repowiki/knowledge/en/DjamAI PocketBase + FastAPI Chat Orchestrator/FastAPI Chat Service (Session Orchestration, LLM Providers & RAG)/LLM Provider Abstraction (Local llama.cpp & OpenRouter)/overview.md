@@ -1,0 +1,1 @@
+Provides interchangeable LLM backends — a local llama-server client with process management and an OpenRouter HTTP client plus multi-key manager — behind a shared generate/stream interface.

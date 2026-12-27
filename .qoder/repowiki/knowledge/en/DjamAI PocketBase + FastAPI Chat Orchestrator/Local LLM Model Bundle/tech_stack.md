@@ -1,0 +1,1 @@
+GGUF quantized weights (Q4_K_M / Q5_K_M / Q8_0) plus HuggingFace Sentence-Transformers safetensors artifacts, both loaded by the bundled llama.cpp build.

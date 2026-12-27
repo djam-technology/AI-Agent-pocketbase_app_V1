@@ -1,0 +1,1 @@
+Shipped sentence-transformers model artifacts for two local embedding models — BGE Micro v2 and intfloat multilingual-e5-small — used to generate dense text embeddings for retrieval and similarity tasks.

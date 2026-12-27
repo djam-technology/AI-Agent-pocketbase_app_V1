@@ -1,0 +1,1 @@
+Implements the full RAG pipeline — local embedding client, document ingestion with OCR/chunking, PocketBase-backed vector storage, cosine-similarity retrieval, and a GGUF model catalog for local LLMs.

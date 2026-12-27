@@ -1,18 +1,28 @@
-# Teaching copy of the Jupyter notebook `src/` package.
+# FastAPI AI service Python package (`src/`)
 
-## PocketBase resources
+Importable package used by `../main.py`. It holds the chat, RAG, model, and
+PocketBase logic; the HTTP routes and startup live in `../main.py`.
 
-- [PocketBase homepage](https://pocketbase.io/) — overview and download links for your OS
-- [Official documentation](https://pocketbase.io/docs/) — install, collections, API rules, auth
-- [How to use PocketBase](https://pocketbase.io/docs/how-to-use/) — tutorial-style intro
-- [GitHub Releases](https://github.com/pocketbase/pocketbase/releases) — all platform builds
+## Modules
 
-This package was copied from `jupyterNB_pocketbase/src/` so the
-PocketBase webapp + FastAPI build can evolve independently of the
-notebook demo. The two trees are **not** kept in sync automatically.
+- `chat_session.py` — one chat turn, including RAG context and saved history
+- `rag.py` — retrieval over stored embeddings
+- `vector_store.py` — document loading, chunking, OCR, embedding, and storage
+- `pocketbase_client.py` — PocketBase reads and writes
+- `openrouter_client.py` — online chat and embeddings via OpenRouter
+- `openrouter_keys.py` — named OpenRouter keys and the active key in `../.env`
+- `local_embedding_client.py` — local Sentence Transformers embeddings
+- `local_models_catalog.py` — `../../Local_llm/models.json` and GGUF files
+- `llama_runtime.py` — starts or reuses `llama-server` for the selected GGUF
+- `llama/` — llama-server process manager, config, client, and errors
+- `env_load.py` — loads gitignored `../../.env` only
+- `exceptions.py` — service error types mapped to HTTP errors in `main.py`
 
-Notebook-only modules (`notebook_ui.py`, `pocketbase_server.py`) were
-intentionally omitted.
+## Rules
 
-Webapp-specific additions (e.g. `PocketBaseClient.authenticate_with_token`)
-live only here.
+- Keep paths relative to the project folder (resolved from `../main.py`), not
+  machine-specific absolute paths.
+- Hosts, ports, API keys, and model ids come from `../../.env`; prompt wording
+  lives in `../prompts.json`.
+- `pytesseract` is only the Python wrapper; Tesseract itself is installed on the
+  system (see `../README_fastapi.md`).

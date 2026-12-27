@@ -1,0 +1,13 @@
+schema_version: 1
+module_path: fastapi_service/chat_session_orchestration
+title: Chat Session Orchestration & Local Llama Runtime
+scope:
+    - FastAPI_services/src/chat_session.py
+    - FastAPI_services/src/llama_runtime.py
+    - FastAPI_services/prompts.json
+source_files: []
+depends_on: []
+related_to:
+    - path: fastapi_service/data_and_rag
+    - path: fastapi_service/llm_providers
+    - path: local_llm

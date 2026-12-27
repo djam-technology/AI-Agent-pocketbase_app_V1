@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Chat Assistant</title>
-    <link rel="stylesheet" href="css/style.css?v=12" />
+    <title>DjamAI - Chat</title>
+    <link rel="stylesheet" href="css/style.css?v=22" />
 </head>
 <body>
     <div class="layout">
         <aside class="sidebar" id="sidebar">
+            <a class="brand-logo" href="chat.html" title="DjamAI - back to chat" aria-label="DjamAI - back to chat">
+                <img src="img/djamai-logo.png" alt="DjamAI" />
+            </a>
             <div class="sidebar-user">
                 <div>
                     <strong id="user-label">...</strong>
@@ -92,6 +95,7 @@
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
+    <script src="app-config.js"></script>
     <script src="js/api.js?v=21"></script>
     <script src="js/chat.js?v=23"></script>
 </body>

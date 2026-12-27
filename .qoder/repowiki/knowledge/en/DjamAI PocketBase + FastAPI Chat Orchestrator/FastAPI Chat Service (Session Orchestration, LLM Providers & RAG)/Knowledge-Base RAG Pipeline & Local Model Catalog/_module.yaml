@@ -1,0 +1,15 @@
+schema_version: 1
+module_path: fastapi_service/data_and_rag
+title: Knowledge-Base RAG Pipeline & Local Model Catalog
+scope:
+    - FastAPI_services/src/local_embedding_client.py
+    - FastAPI_services/src/vector_store.py
+    - FastAPI_services/src/rag.py
+    - FastAPI_services/src/pocketbase_client.py
+    - FastAPI_services/src/local_models_catalog.py
+source_files: []
+depends_on: []
+related_to:
+    - path: fastapi_service/chat_session_orchestration
+    - path: local_llm
+    - path: local_llm/model_artifacts

@@ -1,0 +1,1 @@
+Vanilla HTML/CSS/JS served as static files by PocketBase; PocketBase JS runtime hooks (`routerUse`) for middleware.

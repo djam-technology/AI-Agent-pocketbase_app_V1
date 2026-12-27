@@ -23,6 +23,7 @@ import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -84,22 +85,31 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-_cors_origins = [
-    "http://127.0.0.1:8090",
-    "http://localhost:8090",
-]
+# PocketBase serves the UI; derive allowed origins from POCKETBASE_URL so the
+# host/port only needs to be set once (in .env).
+_pb_origin = os.getenv("POCKETBASE_URL", "http://127.0.0.1:8090").rstrip("/")
+_cors_origins = [_pb_origin]
+for _loopback in ("127.0.0.1", "localhost"):
+    _alt = (
+        _pb_origin.replace("127.0.0.1", _loopback)
+        if "127.0.0.1" in _pb_origin
+        else _pb_origin.replace("localhost", _loopback)
+    )
+    if _alt not in _cors_origins:
+        _cors_origins.append(_alt)
 for _origin in os.getenv("CORS_ORIGINS", "").split(","):
     _origin = _origin.strip()
     if _origin and _origin not in _cors_origins:
         _cors_origins.append(_origin)
 
+_pb_port = urlparse(_pb_origin).port or 8090
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    # PocketBase serves the UI on port 8090, including LAN IPs and hostnames.
     # This is not a wildcard: other ports and other sites are rejected.
-    # For a reverse proxy without :8090, set CORS_ORIGINS to that exact origin.
-    allow_origin_regex=r"^https?://[^/]+:8090$",
+    # For a reverse proxy on another port, set CORS_ORIGINS to that exact origin.
+    allow_origin_regex=rf"^https?://[^/]+:{_pb_port}$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,0 +1,1 @@
+HuggingFace Transformers + sentence-transformers pipeline format; weights stored as safetensors; tokenizers via the transformers tokenizer schema.

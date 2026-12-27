@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: ""
+title: DjamAI PocketBase + FastAPI Chat Orchestrator
+scope:
+    - README.md
+    - .gitignore
+    - start_pocketbase_app.sh
+    - .env.example
+source_files: []
+depends_on: []
+related_to: []

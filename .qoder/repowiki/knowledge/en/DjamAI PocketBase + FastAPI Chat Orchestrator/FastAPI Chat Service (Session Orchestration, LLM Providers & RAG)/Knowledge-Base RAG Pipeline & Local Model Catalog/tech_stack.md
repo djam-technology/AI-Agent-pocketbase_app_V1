@@ -1,0 +1,1 @@
+Python with `sentence-transformers` (cached `SentenceTransformer`), `tiktoken` for token-based chunking, `pytesseract` + PIL for OCR, `pymupdf`/`pypdf` for PDFs, `openpyxl`/`xlrd` for spreadsheets, `numpy` for cosine similarity, and the `pocketbase` Python SDK against a PocketBase 0.39.8 instance (no native vector index).

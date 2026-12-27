@@ -1,0 +1,1 @@
+Bash launcher, PocketBase 0.39.x static UI + JS hooks, Python 3.12+ virtualenv with uvicorn/FastAPI, and an optional llama.cpp `llama-server` binary; Tesseract OCR is an external system dependency used by both the knowledge-base build path and the chat image path.

@@ -1,0 +1,1 @@
+Boots the PocketBase web app and the FastAPI AI sidecar as a single local chat application, wiring their ports, CORS origins, and optional llama-server through one `.env`-driven launcher script.

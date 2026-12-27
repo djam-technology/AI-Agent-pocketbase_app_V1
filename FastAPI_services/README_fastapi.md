@@ -17,7 +17,7 @@ database, and the model weights are not part of this folder.
 
 ## Layout
 
-- `main.py` — HTTP routes, including `/health`, `/chat`, `/retrieve`, `/build`, `/v1/chat/completions`, and `/settings/...`
+- `main.py` — HTTP routes, including `/health`, `/v1/models`, `/models`, `/chat`, `/retrieve`, `/build`, `/v1/chat/completions`, and `/settings/...`
 - `deps.py` — checks the PocketBase JWT sent by the browser
 - `src/chat_session.py` — one chat turn, including RAG context and saved history
 - `src/rag.py` — retrieval
@@ -28,6 +28,8 @@ database, and the model weights are not part of this folder.
 - `src/local_embedding_client.py` — local embedding models
 - `src/local_models_catalog.py` — `../Local_llm/models.json` and GGUF files
 - `src/llama/` — llama-server process, config, and client
+- `src/llama_runtime.py` — starts or reuses the local `llama-server` for the selected GGUF
+- `src/exceptions.py` — service errors and HTTP error mapping
 - `src/env_load.py` — loads gitignored `../.env` only
 - `prompts.json` — `chat_system_prompt` and `image_ocr_prompt`
 
@@ -56,6 +58,15 @@ Windows: install Tesseract from the [UB Mannheim builds](https://github.com/UB-M
 This service reads `../.env` only. It does not read `../.env.example`.
 `CHAT_SYSTEM_PROMPT` is not an environment variable.
 
+Host and port settings also come from `../.env`:
+
+| Key | Default | Used for |
+|-----|---------|----------|
+| `POCKETBASE_HOST` / `POCKETBASE_PORT` | `127.0.0.1` / `8090` | PocketBase address used by `start_pocketbase_app.sh` |
+| `POCKETBASE_URL` | `http://127.0.0.1:8090` | PocketBase calls and the CORS allow-list (that origin, loopback aliases on the same port, plus any `CORS_ORIGINS` entries) |
+| `AI_SERVICE_HOST` / `AI_SERVICE_PORT` | `127.0.0.1` / `8001` | FastAPI listen address; the start script also publishes `AI_SERVICE_PORT` to the browser via generated `../pb_public/app-config.js` |
+| `LLAMA_SERVER_HOST` / `LLAMA_SERVER_PORT` | `127.0.0.1` / `8080` | local `llama-server` address |
+
 On a new PC, create the file from the template, then put the API key in the copy:
 
 ```bash
@@ -81,8 +92,9 @@ From the project folder, start PocketBase and this service together:
 ./start_pocketbase_app.sh
 ```
 
-The script uses `FastAPI_services/.venv/bin/python`. To run only this service
-after that environment exists:
+The script uses `FastAPI_services/.venv/bin/python` and passes `AI_SERVICE_HOST`
+and `AI_SERVICE_PORT` from `../.env` (defaults `127.0.0.1` / `8001`). To run only
+this service after that environment exists:
 
 ```bash
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8001

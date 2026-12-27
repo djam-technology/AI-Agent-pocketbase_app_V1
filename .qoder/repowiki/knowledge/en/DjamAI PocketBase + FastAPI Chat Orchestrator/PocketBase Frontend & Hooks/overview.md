@@ -1,0 +1,1 @@
+Static web app served by PocketBase (pb_public) plus a single JS hook that disables browser caching for the frontend while leaving API and admin routes untouched.

@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: local_llm
+title: Local LLM Model Bundle
+scope:
+    - Local_llm/
+source_files: []
+depends_on: []
+related_to:
+    - path: fastapi_service/chat_session_orchestration
+    - path: fastapi_service/data_and_rag

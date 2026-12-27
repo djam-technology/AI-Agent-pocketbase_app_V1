@@ -1,0 +1,5 @@
+- Each provider class implements a `generate(messages, **sampling) -> str` method plus a `stream_deltas(messages, **sampling) -> Iterator[str]` generator so backends are swappable without changing callers.
+- HTTP errors are caught and re-raised as a provider-specific exception (`LlamaClientError`, `LlamaServerError`, `OpenRouterClientError`) rather than propagating raw `requests.RequestException`.
+- Streaming parsers follow the same SSE pattern: skip lines not starting with `data:`, break on `[DONE]`, parse JSON chunks, extract `choices[0].delta.content`, deduplicate against a `produced` prefix, and `yield` the delta.
+- Configuration is loaded from environment variables through typed helpers (`_env`, `_env_int`, `_env_float`) with explicit defaults, and exposed via `from_env(...)` classmethods on config/dataclasses.
+- Reasoning models are detected by substring matching on the model name (`r1`, `deepseek`) and handled by falling back to `reasoning_content` when `content` is empty.

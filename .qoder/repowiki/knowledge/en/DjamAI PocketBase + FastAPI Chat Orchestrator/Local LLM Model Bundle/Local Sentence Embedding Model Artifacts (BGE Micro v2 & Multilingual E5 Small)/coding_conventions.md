@@ -1,0 +1,3 @@
+- Each model directory follows the sentence-transformers convention of keeping the transformer root, tokenizer files, `modules.json` pipeline manifest, and `model.safetensors` at the same level.
+- Post-processing stages (pooling, normalization) are isolated into numbered subdirectories (`1_Pooling`, `2_Normalize`) referenced from `modules.json` rather than being inlined in the transformer config.
+- Model cards embed extensive MTEB benchmark results as YAML front matter in `README.md` so the artifact doubles as a Hub-style model card.

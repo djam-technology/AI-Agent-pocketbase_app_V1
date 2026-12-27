@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: local_llm/model_artifacts
+title: Local Sentence Embedding Model Artifacts (BGE Micro v2 & Multilingual E5 Small)
+scope:
+    - Local_llm/bge-micro-v2/
+    - Local_llm/multilingual-e5-small/
+source_files: []
+depends_on: []
+related_to:
+    - path: fastapi_service/data_and_rag

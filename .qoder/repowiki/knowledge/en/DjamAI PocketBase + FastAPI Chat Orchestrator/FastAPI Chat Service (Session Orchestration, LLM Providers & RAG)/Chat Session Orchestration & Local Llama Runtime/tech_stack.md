@@ -1,0 +1,1 @@
+Python `typing.Protocol` + `@runtime_checkable` for duck-typed LLM backends; `threading.Lock` guards a process-wide `LlamaServerManager` managing an external llama-server binary loading GGUF models (with optional VLM `--mmproj` projector); configuration read from `.env` via `LlamaConfig.from_env`.

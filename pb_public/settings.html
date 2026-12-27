@@ -3,12 +3,15 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Settings - AI Chat Assistant</title>
-    <link rel="stylesheet" href="css/style.css?v=18" />
+    <title>Settings - DjamAI</title>
+    <link rel="stylesheet" href="css/style.css?v=22" />
 </head>
 <body>
     <div class="layout">
         <aside class="sidebar">
+            <a class="brand-logo" href="chat.html" title="DjamAI - back to chat" aria-label="DjamAI - back to chat">
+                <img src="img/djamai-logo.png" alt="DjamAI" />
+            </a>
             <div class="sidebar-user">
                 <strong id="user-label">...</strong>
                 Account &amp; sessions
@@ -192,6 +195,7 @@
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
+    <script src="app-config.js"></script>
     <script src="js/api.js?v=20"></script>
     <script src="js/settings.js?v=22"></script>
 </body>

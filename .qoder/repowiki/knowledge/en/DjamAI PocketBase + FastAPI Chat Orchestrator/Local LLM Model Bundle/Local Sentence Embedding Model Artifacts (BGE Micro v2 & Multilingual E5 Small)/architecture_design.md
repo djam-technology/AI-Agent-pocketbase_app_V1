@@ -1,0 +1,5 @@
+Two independent, self-contained sentence-transformers model directories under `Local_llm/`, each following the standard HuggingFace/sentence-transformers layout:
+- Root-level `config.json` (transformer config), `tokenizer.json` + `tokenizer_config.json` (tokenization), `modules.json` (ordered module pipeline), `sentence_bert_config.json` / `config_sentence_transformers.json` (STS metadata), and `model.safetensors` (binary weights).
+- `1_Pooling/config.json` holds pooling layer configuration; `multilingual-e5-small` additionally ships a `2_Normalize/` directory for an explicit L2-normalization step after pooling.
+- `modules.json` declares the inference graph: both models use a transformer module at index 0 followed by a Pooling module at index 1; multilingual-e5-small extends this with a normalization stage. The `README.md` in each directory is a large MTEB benchmark results manifest consumed by the Hub-style model card format.
+- There is no shared code between the two models; they are parallel leaf assets loaded independently by the surrounding application's embedding pipeline.

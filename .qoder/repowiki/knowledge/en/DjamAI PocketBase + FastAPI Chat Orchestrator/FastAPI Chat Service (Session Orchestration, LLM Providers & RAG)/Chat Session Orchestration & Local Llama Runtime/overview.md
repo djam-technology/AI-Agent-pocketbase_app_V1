@@ -1,0 +1,1 @@
+Orchestrates multi-turn chat sessions with persistence, optional RAG grounding, and a process-wide llama-server manager that starts/stops local GGUF models on demand.

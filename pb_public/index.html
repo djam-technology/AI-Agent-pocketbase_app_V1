@@ -3,11 +3,31 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Chat Assistant - Login</title>
-    <link rel="stylesheet" href="css/style.css" />
+    <title>DjamAI - Login</title>
+    <link rel="stylesheet" href="css/style.css?v=22" />
 </head>
 <body>
     <div class="auth-page">
+        <section class="auth-brand" aria-label="About DjamAI">
+            <a class="auth-brand-logo" href="chat.html" title="DjamAI - go to chat" aria-label="DjamAI - go to chat">
+                <img src="img/djamai-logo.png" alt="DjamAI" />
+            </a>
+            <div class="auth-brand-copy">
+                <h2>Your private AI assistant for chat and company knowledge</h2>
+                <p>Ask questions, ground answers in your own documents, and choose between online or local models - all from one simple interface.</p>
+                <ul class="auth-brand-points">
+                    <li>Chat with online or local GGUF models</li>
+                    <li>Build a company knowledge base (RAG) for grounded answers</li>
+                    <li>Read attached images with OCR - images are never stored</li>
+                </ul>
+            </div>
+            <div class="auth-brand-footer">
+                Developed by <a href="https://www.linkedin.com/company/djam-technologies" target="_blank" rel="noopener noreferrer">Djam Technologies</a>
+                &middot; <a href="https://home.djamai.com" target="_blank" rel="noopener noreferrer">home.djamai.com</a>
+            </div>
+        </section>
+
+        <section class="auth-panel">
         <div class="auth-card">
             <div id="login-view">
                 <h1>Welcome back</h1>
@@ -66,9 +86,11 @@
                 </div>
             </div>
         </div>
+        </section>
     </div>
 
     <script src="vendor/pocketbase.umd.js"></script>
+    <script src="app-config.js"></script>
     <script src="js/api.js?v=8"></script>
     <script src="js/login.js?v=3"></script>
 </body>

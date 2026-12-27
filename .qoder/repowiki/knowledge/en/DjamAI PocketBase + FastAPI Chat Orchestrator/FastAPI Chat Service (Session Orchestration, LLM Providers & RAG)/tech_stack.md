@@ -1,0 +1,1 @@
+FastAPI service layer built on Python typing Protocols for the LLM boundary; relies on PocketBase as the single persistence backend, llama.cpp `llama-server` for local GGUF inference, and OpenRouter HTTP API for remote models.

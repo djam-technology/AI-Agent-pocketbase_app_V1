@@ -1,0 +1,1 @@
+Wires a process-wide local llama-server runtime, interchangeable OpenRouter/local LLM clients, and an optional RAG retriever behind a single ChatLLM protocol used by the session orchestrator.

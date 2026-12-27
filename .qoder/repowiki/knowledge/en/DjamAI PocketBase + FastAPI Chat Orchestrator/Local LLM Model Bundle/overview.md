@@ -1,0 +1,1 @@
+Self-contained local-inference asset bundle pairing GGUF/Sentence-Transformers model weights with JSON manifests and a vendored llama.cpp runtime.
