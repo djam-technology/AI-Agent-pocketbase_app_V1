@@ -3,7 +3,7 @@ schema_version: 1
 locale: en-US
 branch: main
 nodes_managed: true
-exported_at: "2026-12-27T21:22:54Z"
+exported_at: "2026-12-28T00:19:48Z"
 modules:
     "":
         dir_name: DjamAI PocketBase + FastAPI Local Chat Orchestrator
