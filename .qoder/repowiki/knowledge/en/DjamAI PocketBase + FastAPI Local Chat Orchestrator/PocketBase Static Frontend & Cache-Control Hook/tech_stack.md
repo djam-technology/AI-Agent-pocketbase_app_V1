@@ -1,0 +1,1 @@
+Vanilla HTML/CSS/JS served as static files by PocketBase; PocketBase JS runtime hooks (`routerUse`) for middleware; PocketBase UMD SDK (`vendor/pocketbase.umd.js`) loaded before `app-config.js` and `js/api.js`.

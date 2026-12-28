@@ -1,0 +1,1 @@
+Static DjamAI web app (login, chat, knowledge, settings) served by PocketBase, plus a JS hook that disables browser caching for non-API routes.

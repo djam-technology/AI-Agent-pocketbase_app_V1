@@ -1,1 +1,0 @@
-The hook directory must be mounted at the path passed to PocketBase via `--hooksDir` (referenced from `../start_pocketbase_app.sh`); without it the `no-cache.pb.js` hook will not load.

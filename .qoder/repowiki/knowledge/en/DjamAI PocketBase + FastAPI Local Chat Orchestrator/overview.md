@@ -1,0 +1,1 @@
+Bash launcher that boots the PocketBase static web app and the FastAPI AI sidecar as one local chat application, wiring their ports, CORS origins, and optional llama-server through a single .env-driven script.

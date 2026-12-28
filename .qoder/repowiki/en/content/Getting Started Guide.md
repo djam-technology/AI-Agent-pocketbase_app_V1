@@ -79,19 +79,37 @@ Use `.env.example` as a template. The app reads only `.env`; `.env.example` is n
 
 Key settings:
 - `POCKETBASE_DIR`: Path to the PocketBase folder containing the executable.
-- `POCKETBASE_HOST`, `POCKETBASE_PORT`, `POCKETBASE_URL`: Where PocketBase serves the web app and API.
-- `AI_SERVICE_HOST`, `AI_SERVICE_PORT`: Where FastAPI listens.
+- `POCKETBASE_HOST`, `POCKETBASE_PORT`: Host and port where PocketBase serves the web app and API (`--http`). Defaults are `127.0.0.1` and `8090`.
+- `POCKETBASE_URL`: Full URL the launcher health-checks and the origin FastAPI derives its CORS policy from. If unset, it is computed as `http://${POCKETBASE_HOST}:${POCKETBASE_PORT}`.
+- `AI_SERVICE_HOST`, `AI_SERVICE_PORT`: Where FastAPI listens. Defaults are `127.0.0.1` and `8001`.
 - `LLAMA_SERVER_BIN`, `LLAMA_SERVER_HOST`, `LLAMA_SERVER_PORT`: Local llama-server settings.
 - `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_EMBEDDING_MODEL`: Online model settings.
 - `LOCAL_EMBEDDING_MODEL`: Default local embedding model.
 
-On each start, the launcher writes `pb_public/app-config.js` so the frontend knows which port the AI service uses. CORS is derived from `POCKETBASE_URL`, plus loopback aliases and any `CORS_ORIGINS` entries.
+On each start, the launcher writes `pb_public/app-config.js` so the frontend knows which port the AI service uses. The generated file sets `window.AI_SERVICE_URL` using the page's own hostname plus `AI_SERVICE_PORT`, so no address is hardcoded in the frontend JavaScript. CORS is derived from `POCKETBASE_URL`, plus loopback aliases (`127.0.0.1`/`localhost`) and any `CORS_ORIGINS` entries.
+
+### Multi-Instance Deployment Support
+To run multiple instances side-by-side on the same machine, give each instance its own loopback IP and/or ports in its `.env`. Different IPs are separate browser origins, so logins and caches never mix. For example:
+
+| Setting | Instance A (default) | Instance B (example) |
+|---------|----------------------|----------------------|
+| `POCKETBASE_HOST` | `127.0.0.1` | `127.0.0.2` |
+| `POCKETBASE_PORT` | `8090` | `8095` |
+| `POCKETBASE_URL` | `http://127.0.0.1:8090` | `http://127.0.0.2:8095` |
+| `AI_SERVICE_HOST` | `127.0.0.1` | `127.0.0.2` |
+| `AI_SERVICE_PORT` | `8001` | `8005` |
+| `LLAMA_SERVER_HOST` | `127.0.0.1` | `127.0.0.2` |
+| `LLAMA_SERVER_PORT` | `8080` | `8085` |
+
+Paths in `.env` are relative to the project folder, so each copy can live in its own directory. `.venv/`, `pb_data/`, and model weights are machine-specific and not in Git; recreate `.venv` on a new PC.
 
 ```mermaid
 graph TB
-Env[".env"] --> Launcher["start_pocketbase_app.sh"]
-Launcher --> PB["PocketBase :8090"]
-Launcher --> FAI["FastAPI :8001"]
+Env[".env<br/>POCKETBASE_HOST/PORT<br/>AI_SERVICE_HOST/PORT"] --> Launcher["start_pocketbase_app.sh"]
+Launcher --> GenCfg["Generate pb_public/app-config.js<br/>with window.AI_SERVICE_URL"]
+Launcher --> PB["PocketBase --http=HOST:PORT"]
+Launcher --> FAI["FastAPI --host --port"]
+GenCfg --> Browser["Browser loads app-config.js"]
 PB --> UI["Static UI pb_public/"]
 FAI --> PB
 FAI --> OR["OpenRouter (optional)"]
@@ -100,9 +118,13 @@ FAI --> ST["Sentence Transformers (local embeddings)"]
 ```
 
 **Diagram sources**
-- [start_pocketbase_app.sh:10-59](file://start_pocketbase_app.sh#L10-L59)
-- [start_pocketbase_app.sh:61-85](file://start_pocketbase_app.sh#L61-L85)
+- [start_pocketbase_app.sh:10-15](file://start_pocketbase_app.sh#L10-L15)
+- [start_pocketbase_app.sh:39-53](file://start_pocketbase_app.sh#L39-L53)
+- [start_pocketbase_app.sh:61-64](file://start_pocketbase_app.sh#L61-L64)
+- [start_pocketbase_app.sh:138-147](file://start_pocketbase_app.sh#L138-L147)
+- [start_pocketbase_app.sh:176-184](file://start_pocketbase_app.sh#L176-L184)
 - [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [pb_public/js/api.js:11-24](file://pb_public/js/api.js#L11-L24)
 
 **Section sources**
 - [README.md:88-103](file://README.md#L88-L103)
@@ -140,10 +162,10 @@ The script orchestrates two services:
 - FastAPI handles chat, retrieval, and knowledge-base builds.
 
 Startup flow:
-1. Load `.env` and compute defaults.
-2. Write `pb_public/app-config.js` with the AI service port.
+1. Load `.env` and compute defaults for `POCKETBASE_HOST`, `POCKETBASE_PORT`, `AI_SERVICE_HOST`, `AI_SERVICE_PORT`, and `POCKETBASE_URL`.
+2. Write `pb_public/app-config.js` with `window.AI_SERVICE_URL` built from the page's hostname and `AI_SERVICE_PORT`.
 3. Validate PocketBase executable and FastAPI entry point.
-4. Start PocketBase with public and hooks directories.
+4. Start PocketBase with `--http=${POCKETBASE_HOST}:${POCKETBASE_PORT}`, public and hooks directories.
 5. Wait until `${POCKETBASE_URL}/api/health` succeeds.
 6. Start FastAPI via Uvicorn on `AI_SERVICE_HOST:AI_SERVICE_PORT`.
 7. Print URLs and stop both processes on Ctrl+C.
@@ -156,20 +178,23 @@ participant PB as "PocketBase"
 participant FAI as "FastAPI (Uvicorn)"
 participant Browser as "Browser"
 User->>Script : "./start_pocketbase_app.sh"
-Script->>Script : "Load .env and write app-config.js"
-Script->>PB : "serve --publicDir pb_public --hooksDir pb_hooks"
-Script->>Script : "Wait for /api/health"
+Script->>Script : "Load .env, resolve HOST/PORT defaults"
+Script->>Script : "Write pb_public/app-config.js"
+Script->>PB : "serve --http=HOST : PORT --publicDir --hooksDir"
+Script->>Script : "Wait for ${POCKETBASE_URL}/api/health"
 Script->>FAI : "uvicorn main : app --host --port"
 Script-->>User : "Print URLs"
-Browser->>PB : "GET http : //127.0.0.1 : 8090/"
+Browser->>PB : "GET http : //HOST : PORT/"
 Browser->>FAI : "POST /chat, /retrieve, /build"
 ```
 
 **Diagram sources**
-- [start_pocketbase_app.sh:17-59](file://start_pocketbase_app.sh#L17-L59)
-- [start_pocketbase_app.sh:61-85](file://start_pocketbase_app.sh#L61-L85)
-- [start_pocketbase_app.sh:86-118](file://start_pocketbase_app.sh#L86-L118)
-- [start_pocketbase_app.sh:138-189](file://start_pocketbase_app.sh#L138-L189)
+- [start_pocketbase_app.sh:10-15](file://start_pocketbase_app.sh#L10-L15)
+- [start_pocketbase_app.sh:39-53](file://start_pocketbase_app.sh#L39-L53)
+- [start_pocketbase_app.sh:61-64](file://start_pocketbase_app.sh#L61-L64)
+- [start_pocketbase_app.sh:138-147](file://start_pocketbase_app.sh#L138-L147)
+- [start_pocketbase_app.sh:150-174](file://start_pocketbase_app.sh#L150-L174)
+- [start_pocketbase_app.sh:176-189](file://start_pocketbase_app.sh#L176-L189)
 
 **Section sources**
 - [start_pocketbase_app.sh:1-196](file://start_pocketbase_app.sh#L1-L196)
@@ -223,15 +248,15 @@ RAG --> Verify["Check Sources panel and reply quality"]
 
 ## Verification Steps
 Confirm everything works:
-- Open the chat UI at `http://127.0.0.1:8090/`.
-- Check FastAPI liveness at `http://127.0.0.1:8001/health`.
+- Open the chat UI at `http://127.0.0.1:8090/` (or the URL printed by the startup script).
+- Check FastAPI liveness at `http://127.0.0.1:8001/health` (or the configured `AI_SERVICE_HOST:AI_SERVICE_PORT`).
 - Confirm CORS allows the origin derived from `POCKETBASE_URL`.
 - Test chat with a simple message.
 - Attach an image and confirm OCR text appears in the prompt context.
 - Build a small knowledge base and verify the document becomes processed.
 - Enable RAG and check the Sources panel for retrieved chunks.
 
-If you changed hosts or ports, use the URLs printed by `./start_pocketbase_app.sh`.
+If you changed hosts or ports, use the URLs printed by `./start_pocketbase_app.sh`. The script prints the exact URLs it is using at startup, including the configured PocketBase URL and FastAPI health endpoint.
 
 **Section sources**
 - [README.md:488-501](file://README.md#L488-L501)
@@ -257,6 +282,11 @@ Common issues and fixes:
   - Check that the `embeddings` List rule matches the user’s company.
 - CORS failures:
   - Confirm `POCKETBASE_URL` and `CORS_ORIGINS` match the browser origin.
+- Frontend cannot reach FastAPI:
+  - Verify `pb_public/app-config.js` was regenerated by the latest startup.
+  - Confirm `AI_SERVICE_PORT` in `.env` matches the port FastAPI actually listens on.
+- Port already in use:
+  - Change `POCKETBASE_HOST`/`POCKETBASE_PORT` or `AI_SERVICE_HOST`/`AI_SERVICE_PORT` in `.env` to free values, then restart.
 - Local model startup failures:
   - Ensure `llama-server` binary and model file exist. Rebuild if incomplete.
 
@@ -286,4 +316,4 @@ H --> |Yes| J["Verify CORS and origins"]
 - [README.md:404-410](file://README.md#L404-L410)
 
 ## Conclusion
-You now have the prerequisites, installation steps, environment configuration, startup process, first-run tutorial, verification steps, and troubleshooting guidance for DjamAI PocketBase App V1. Start with the default settings, verify health endpoints, then add models and knowledge bases as needed. Keep `.env` private, ensure API rules are company-scoped, and restart the app after changing prompts or Python code.
+You now have the prerequisites, installation steps, environment configuration, startup process, first-run tutorial, verification steps, and troubleshooting guidance for DjamAI PocketBase App V1. Start with the default settings, verify health endpoints, then add models and knowledge bases as needed. Keep `.env` private, ensure API rules are company-scoped, and restart the app after changing prompts or Python code. When running multiple instances on one machine, assign each instance its own loopback IP and ports in `.env` so logins and caches stay isolated.

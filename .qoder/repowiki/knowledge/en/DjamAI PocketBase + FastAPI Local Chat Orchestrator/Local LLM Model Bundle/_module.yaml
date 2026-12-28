@@ -6,5 +6,4 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: fastapi_service/chat_session_orchestration
-    - path: fastapi_service/data_and_rag
+    - path: fastapi_service/llm_providers

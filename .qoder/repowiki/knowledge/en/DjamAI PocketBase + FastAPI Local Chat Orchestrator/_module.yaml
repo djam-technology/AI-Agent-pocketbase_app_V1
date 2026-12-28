@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: DjamAI PocketBase + FastAPI Chat Orchestrator
+title: DjamAI PocketBase + FastAPI Local Chat Orchestrator
 scope:
     - README.md
     - .gitignore

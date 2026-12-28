@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: pocketbase_backend
-title: PocketBase Frontend & Hooks
+title: PocketBase Static Frontend & Cache-Control Hook
 scope:
     - pb_hooks/
     - pb_public/

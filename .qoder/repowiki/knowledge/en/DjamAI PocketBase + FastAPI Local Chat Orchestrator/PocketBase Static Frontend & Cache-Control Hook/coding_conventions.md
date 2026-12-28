@@ -1,0 +1,4 @@
+- Hook code lives in `.pb.js` files under `pb_hooks/` and uses the global `routerUse` function to register middleware that calls `e.next()` to continue the chain.
+- Frontend configuration is exposed through a single `app-config.js` that sets a `window.*` variable with an origin-relative fallback before other scripts run.
+- Every HTML page loads scripts in a fixed order — `vendor/pocketbase.umd.js`, then `app-config.js`, then `js/api.js`, then the page-specific script — so the global `PocketBase` constructor and `window.App` are available before page logic runs.
+- Static assets are referenced with `?v=N` query-string cache-busters (e.g. `css/style.css?v=22`, `js/api.js?v=21`) alongside the server-side `no-store` hook.

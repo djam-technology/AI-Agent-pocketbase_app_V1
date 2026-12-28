@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: fastapi_service
-title: FastAPI Chat Service (Session Orchestration, LLM Providers & RAG)
+title: FastAPI AI Service Core (Chat, RAG & Local LLM Runtime)
 scope:
     - FastAPI_services/src/
 source_files: []

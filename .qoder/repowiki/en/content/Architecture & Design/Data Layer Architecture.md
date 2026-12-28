@@ -10,6 +10,13 @@
 - [api.js](file://pb_public/js/api.js)
 </cite>
 
+## Update Summary
+**Changes Made**
+- Enhanced the PocketBase Hooks section with detailed cache control implementation
+- Updated troubleshooting guide with browser cache prevention details
+- Added comprehensive documentation of the no-cache.pb.js hook functionality
+- Expanded performance considerations to include cache management implications
+
 ## Table of Contents
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
@@ -36,7 +43,7 @@ The data layer spans three Python modules and one PocketBase JavaScript hook:
 - `FastAPI_services/src/pocketbase_client.py`: The single PocketBase client used by the FastAPI sidecar.
 - `FastAPI_services/src/vector_store.py`: Knowledge-base ingestion pipeline (document loading, chunking, embedding, storage).
 - `FastAPI_services/src/rag.py`: Retrieval pipeline that loads candidate chunks, embeds queries, and ranks results.
-- `pb_hooks/no-cache.pb.js`: A PocketBase router hook that disables browser caching for static assets.
+- `pb_hooks/no-cache.pb.js`: A PocketBase router hook that disables browser caching for static assets while preserving API and admin endpoint caching behavior.
 
 ```mermaid
 graph TB
@@ -50,6 +57,7 @@ USERS["users"]
 CHAT["chathistory"]
 DOCS["documents"]
 EMB["embeddings"]
+HOOKS["no-cache.pb.js<br/>Cache Control"]
 end
 VST --> PBC
 RAG --> PBC
@@ -57,12 +65,14 @@ PBC --> USERS
 PBC --> CHAT
 PBC --> DOCS
 PBC --> EMB
+HOOKS --> PB_STATIC["Static Assets<br/>Cache-Control: no-store"]
 ```
 
 **Diagram sources**
 - [pocketbase_client.py:32-40](file://FastAPI_services/src/pocketbase_client.py#L32-L40)
 - [vector_store.py:125-171](file://FastAPI_services/src/vector_store.py#L125-L171)
 - [rag.py:35-70](file://FastAPI_services/src/rag.py#L35-L70)
+- [no-cache.pb.js:3-14](file://pb_hooks/no-cache.pb.js#L3-L14)
 
 **Section sources**
 - [pocketbase_client.py:1-49](file://FastAPI_services/src/pocketbase_client.py#L1-L49)
@@ -74,13 +84,14 @@ PBC --> EMB
 - `PocketBaseClient`: Encapsulates authentication, user management, chat session/message CRUD, document metadata, and embedding row persistence. It normalizes SDK records, scopes queries by company/topic/user, and surfaces actionable errors when PocketBase API rules reject requests.
 - `VectorStore`: Orchestrates document extraction, token-based chunking, batch embedding, and insertion into the `documents` and `embeddings` collections with tenant scoping.
 - `RAG`: Loads candidate embedding chunks scoped by company/topic/user, embeds the query using a matching provider/model, computes cosine similarity, and returns ranked hits or a context string.
-- PocketBase Hook (`no-cache.pb.js`): Disables browser caching for non-API/static routes so the frontend always revalidates.
+- PocketBase Hook (`no-cache.pb.js`): Disables browser caching for non-API/static routes so the frontend always revalidates, while preserving caching behavior for API endpoints and admin interfaces.
 
 Key responsibilities:
 - Authentication and session identity are established once per request via `authenticate_with_token`, then reused for all subsequent calls.
 - Chat history is persisted per user and session; sessions can be listed, named, cleared, or deleted.
 - Documents describe knowledge-base sources; embeddings store text chunks plus vectors and metadata.
 - Retrieval filters candidates by tenant scope before computing similarity in Python because the current PocketBase version has no native vector search.
+- Static asset caching is controlled through PocketBase hooks to prevent stale frontend execution when backend changes occur.
 
 **Section sources**
 - [pocketbase_client.py:43-223](file://FastAPI_services/src/pocketbase_client.py#L43-L223)
@@ -98,6 +109,7 @@ The data layer follows a clean separation between ingestion, retrieval, and pers
 - Ingestion: `VectorStore.build_and_store` reads files, extracts text, splits into chunks, embeds them, and persists both document metadata and embedding rows.
 - Retrieval: `RAG.search` loads candidate chunks scoped by tenant, embeds the query, ranks by cosine similarity, and returns top-k hits.
 - Persistence: `PocketBaseClient` provides typed methods for users, chat history, documents, and embeddings, including scoping helpers and error normalization.
+- Cache Control: PocketBase hooks manage browser caching behavior for static assets while preserving API endpoint performance.
 
 ```mermaid
 sequenceDiagram
@@ -105,6 +117,7 @@ participant UI as "Frontend"
 participant API as "FastAPI Sidecar"
 participant VS as "VectorStore"
 participant PB as "PocketBaseClient"
+participant HOOK as "no-cache.pb.js"
 participant DB as "PocketBase"
 UI->>API : "Upload source file(s)"
 API->>VS : "build_and_store(source_path, user_id, company, topic)"
@@ -116,12 +129,14 @@ PB->>DB : "INSERT embeddings"
 VS->>PB : "mark_document_processed(document_id)"
 PB->>DB : "UPDATE documents.processed = true"
 API-->>UI : "Summary {documents, chunks, files}"
+Note over HOOK : Sets Cache-Control : no-store for static assets
 ```
 
 **Diagram sources**
 - [vector_store.py:435-551](file://FastAPI_services/src/vector_store.py#L435-L551)
 - [pocketbase_client.py:453-551](file://FastAPI_services/src/pocketbase_client.py#L453-L551)
 - [pocketbase_client.py:595-635](file://FastAPI_services/src/pocketbase_client.py#L595-L635)
+- [no-cache.pb.js:3-14](file://pb_hooks/no-cache.pb.js#L3-L14)
 
 ## Detailed Component Analysis
 
@@ -265,19 +280,23 @@ R-->>Caller : "top_k hits [(score, text, metadata)]"
 - [rag.py:139-229](file://FastAPI_services/src/rag.py#L139-L229)
 
 ### PocketBase Hooks for Cache Control
-The `no-cache.pb.js` hook sets `Cache-Control: no-store` for non-API and non-admin paths. This prevents browsers from serving stale static assets when the backend changes.
+The `no-cache.pb.js` hook implements comprehensive browser cache prevention for static assets while preserving API and admin endpoint caching behavior. This prevents browsers from serving stale static assets when the backend changes, ensuring the frontend always revalidates.
+
+The hook uses PocketBase's `routerUse` middleware to intercept requests and conditionally set `Cache-Control: no-store` headers for non-API and non-admin paths. This approach maintains optimal performance for API endpoints while preventing stale frontend execution issues.
 
 ```mermaid
 flowchart TD
-Req["Incoming Request"] --> PathCheck{"Path starts with '/api/' or '/_/'?"}
-PathCheck --> |Yes| Next["Pass through unchanged"]
-PathCheck --> |No| SetHeader["Set 'Cache-Control: no-store'"]
-SetHeader --> Next
-Next --> End(["Response"])
+Req["Incoming Request"] --> PathCheck{"Path starts with '/api/' or '/_'?"}
+PathCheck --> |Yes| PassThrough["Pass through unchanged<br/>(Preserve API/Admin caching)"]
+PathCheck --> |No| SetHeader["Set 'Cache-Control: no-store'<br/>(Prevent static asset caching)"]
+SetHeader --> Response["Response with no-store header"]
+PassThrough --> Response
 ```
 
 **Diagram sources**
 - [no-cache.pb.js:3-14](file://pb_hooks/no-cache.pb.js#L3-L14)
+
+The implementation addresses a critical issue where browsers heuristically cache static files like `index.html`, JavaScript, and CSS without proper `Cache-Control` headers. When applications behind the same origin change (e.g., another project later uses the same port), browsers would execute previously cached frontend JavaScript, causing conflicts and unexpected behavior.
 
 **Section sources**
 - [no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
@@ -287,6 +306,7 @@ High-level dependencies:
 - `VectorStore` depends on `PocketBaseClient` for persistence and an `EmbeddingClient` for vector creation.
 - `RAG` depends on `PocketBaseClient` for loading embeddings and optionally an `OpenRouterClient` or factory for embedding queries.
 - Frontend JS uses PocketBase directly for chathistory browsing and relies on the FastAPI sidecar for authenticated AI/RAG operations.
+- PocketBase hooks operate independently to manage browser caching behavior for static assets.
 
 ```mermaid
 graph LR
@@ -296,17 +316,20 @@ RAG["RAG"] --> PBC
 RAG --> EC
 FE["pb_public/js/api.js"] --> PBC
 FE --> API["FastAPI /chat"]
+HOOK["no-cache.pb.js"] --> STATIC["Static Assets<br/>Cache Control"]
 ```
 
 **Diagram sources**
 - [vector_store.py:125-171](file://FastAPI_services/src/vector_store.py#L125-L171)
 - [rag.py:35-70](file://FastAPI_services/src/rag.py#L35-L70)
 - [api.js:133-257](file://pb_public/js/api.js#L133-L257)
+- [no-cache.pb.js:3-14](file://pb_hooks/no-cache.pb.js#L3-L14)
 
 **Section sources**
 - [vector_store.py:1-16](file://FastAPI_services/src/vector_store.py#L1-L16)
 - [rag.py:1-13](file://FastAPI_services/src/rag.py#L1-L13)
 - [api.js:133-257](file://pb_public/js/api.js#L133-L257)
+- [no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
 
 ## Performance Considerations
 - Embedding load scope: Always pass company/topic/user to `load_embeddings` so the candidate set remains small. Unscoped loads can become expensive as the embeddings table grows.
@@ -314,20 +337,20 @@ FE --> API["FastAPI /chat"]
 - Token chunking: Adjust `chunk_size` and `chunk_overlap` to balance context quality and vector count. Larger chunks increase memory and similarity cost.
 - Cosine similarity: Computed in Python over loaded chunks; avoid searching very large candidate sets without scoping.
 - File uploads: Optional `file_path` upload adds I/O; omit unless you need the original source attached to the document.
-
-[No sources needed since this section provides general guidance]
+- Browser cache control: The `no-cache.pb.js` hook ensures static assets are never cached, which may slightly increase initial load times but prevents stale frontend execution. API endpoints and admin interfaces maintain their default caching behavior for optimal performance.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
-- 403 Forbidden on create/update/delete: Usually caused by PocketBase API rules restricting actions to superusers. Fix the rule for the affected collection and ensure company scoping where appropriate. The client’s error messages include admin URLs and exact rule suggestions.
-- “No embeddings visible” during RAG: Ensure the `embeddings` List rule matches the same company-scoped expression as `documents`. If documents appear but retrieval fails, the embeddings List rule is likely too restrictive.
+- 403 Forbidden on create/update/delete: Usually caused by PocketBase API rules restricting actions to superusers. Fix the rule for the affected collection and ensure company scoping where appropriate. The client's error messages include admin URLs and exact rule suggestions.
+- "No embeddings visible" during RAG: Ensure the `embeddings` List rule matches the same company-scoped expression as `documents`. If documents appear but retrieval fails, the embeddings List rule is likely too restrictive.
 - Unprocessed documents after embedding: If the `documents` Update rule denies marking `processed = true`, chunks may already exist. Fix the rule and mark the document processed in Admin; do not rebuild unless existing chunks are removed.
-- Browser cache of stale frontend: Confirm the `no-cache.pb.js` hook is active so static assets receive `Cache-Control: no-store`.
+- Browser cache of stale frontend: Confirm the `no-cache.pb.js` hook is active so static assets receive `Cache-Control: no-store`. If frontend appears outdated, verify the hook is properly installed and that the path check correctly identifies static assets versus API/admin endpoints.
 
 Operational checks:
 - Verify API rules for `chathistory`, `documents`, and `embeddings` match the documented expressions.
 - Ensure every user sharing a knowledge base has the exact same `users.company` string as the documents/embeddings.
 - When changing embedding models, create a new topic or delete the existing knowledge base and its chunks before rebuilding.
+- Monitor browser developer tools to confirm `Cache-Control: no-store` headers are present for static assets and absent for API endpoints.
 
 **Section sources**
 - [pocketbase_client.py:846-896](file://FastAPI_services/src/pocketbase_client.py#L846-L896)
@@ -340,8 +363,6 @@ The data layer cleanly separates ingestion, retrieval, and persistence:
 - `PocketBaseClient` centralizes all PocketBase interactions, enforces tenant scoping, and provides robust error messaging.
 - `VectorStore` implements a robust ingestion pipeline with multi-format support, token-based chunking, and batched embedding persistence.
 - `RAG` performs efficient retrieval by pre-filtering candidates and computing similarity in Python.
-- PocketBase hooks ensure reliable frontend behavior by disabling browser caching for static assets.
+- PocketBase hooks ensure reliable frontend behavior by disabling browser caching for static assets while preserving API endpoint performance.
 
-For best results, configure API rules precisely, scope all reads by tenant, and keep embedding providers/models consistent within a knowledge base.
-
-[No sources needed since this section summarizes without analyzing specific files]
+For best results, configure API rules precisely, scope all reads by tenant, keep embedding providers/models consistent within a knowledge base, and rely on the cache control hook to prevent stale frontend execution issues.

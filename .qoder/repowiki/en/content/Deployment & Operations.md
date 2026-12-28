@@ -4,10 +4,10 @@
 **Referenced Files in This Document**
 - [start_pocketbase_app.sh](file://start_pocketbase_app.sh)
 - [README.md](file://README.md)
-- [main.py](file://FastAPI_services/main.py)
-- [requirements.txt](file://FastAPI_services/requirements.txt)
-- [no-cache.pb.js](file://pb_hooks/no-cache.pb.js)
-- [api.js](file://pb_public/js/api.js)
+- [FastAPI_services/main.py](file://FastAPI_services/main.py)
+- [FastAPI_services/requirements.txt](file://FastAPI_services/requirements.txt)
+- [pb_hooks/no-cache.pb.js](file://pb_hooks/no-cache.pb.js)
+- [pb_public/js/api.js](file://pb_public/js/api.js)
 </cite>
 
 ## Table of Contents
@@ -53,9 +53,9 @@ FAI --> TESS["Tesseract OCR<br/>(images and scanned PDFs)"]
 
 **Diagram sources**
 - [start_pocketbase_app.sh:138-189](file://start_pocketbase_app.sh#L138-L189)
-- [main.py:88-116](file://FastAPI_services/main.py#L88-L116)
-- [main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
-- [main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
+- [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [FastAPI_services/main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
+- [FastAPI_services/main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
 
 **Section sources**
 - [README.md:68-122](file://README.md#L68-L122)
@@ -76,8 +76,8 @@ Key operational responsibilities:
 - [start_pocketbase_app.sh:17-59](file://start_pocketbase_app.sh#L17-L59)
 - [start_pocketbase_app.sh:86-118](file://start_pocketbase_app.sh#L86-L118)
 - [start_pocketbase_app.sh:120-196](file://start_pocketbase_app.sh#L120-L196)
-- [main.py:64-86](file://FastAPI_services/main.py#L64-L86)
-- [main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [FastAPI_services/main.py:64-86](file://FastAPI_services/main.py#L64-L86)
+- [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
 
 ## Architecture Overview
 The runtime architecture separates concerns between authentication and persistence (PocketBase) and AI workloads (FastAPI). The browser talks to PocketBase for login and stored data, and to FastAPI for chat, retrieval, and knowledge-base builds. FastAPI then calls OpenRouter, a local GGUF model, local embeddings, or Tesseract depending on configuration.
@@ -110,10 +110,10 @@ FA->>DB : Persist assistant reply
 ```
 
 **Diagram sources**
-- [main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
-- [main.py:1156-1195](file://FastAPI_services/main.py#L1156-L1195)
-- [main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
-- [api.js:259-361](file://pb_public/js/api.js#L259-L361)
+- [FastAPI_services/main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
+- [FastAPI_services/main.py:1156-1195](file://FastAPI_services/main.py#L1156-L1195)
+- [FastAPI_services/main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
+- [pb_public/js/api.js:259-361](file://pb_public/js/api.js#L259-L361)
 
 ## Detailed Component Analysis
 
@@ -176,10 +176,10 @@ Security considerations:
 - Restrict access to admin endpoints and secrets at the network layer.
 
 **Section sources**
-- [main.py:88-116](file://FastAPI_services/main.py#L88-L116)
-- [main.py:173-180](file://FastAPI_services/main.py#L173-L180)
-- [main.py:591-631](file://FastAPI_services/main.py#L591-L631)
-- [main.py:329-352](file://FastAPI_services/main.py#L329-L352)
+- [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [FastAPI_services/main.py:173-180](file://FastAPI_services/main.py#L173-L180)
+- [FastAPI_services/main.py:591-631](file://FastAPI_services/main.py#L591-L631)
+- [FastAPI_services/main.py:329-352](file://FastAPI_services/main.py#L329-L352)
 
 ### Knowledge Base Build Flow
 The build endpoint:
@@ -202,10 +202,10 @@ MarkProcessed --> Summary["Return build summary"]
 ```
 
 **Diagram sources**
-- [main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
+- [FastAPI_services/main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
 
 **Section sources**
-- [main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
+- [FastAPI_services/main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
 - [README.md:137-147](file://README.md#L137-L147)
 
 ### Streaming Chat Flow
@@ -240,18 +240,18 @@ CS->>PB : Persist assistant row
 ```
 
 **Diagram sources**
-- [main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
-- [api.js:259-361](file://pb_public/js/api.js#L259-L361)
+- [FastAPI_services/main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
+- [pb_public/js/api.js:259-361](file://pb_public/js/api.js#L259-L361)
 
 **Section sources**
-- [main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
+- [FastAPI_services/main.py:950-1083](file://FastAPI_services/main.py#L950-L1083)
 - [README.md:114-121](file://README.md#L114-L121)
 
 ### Static Caching Hook
 A PocketBase JS hook sets `Cache-Control: no-store` for all static responses except `/api/` and `/_/`. This prevents stale frontend execution when another project later uses the same address.
 
 **Section sources**
-- [no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
+- [pb_hooks/no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
 - [README.md:99-103](file://README.md#L99-L103)
 
 ## Dependency Analysis
@@ -274,12 +274,12 @@ FastAPI --> Env["python-dotenv"]
 ```
 
 **Diagram sources**
-- [requirements.txt:1-16](file://FastAPI_services/requirements.txt#L1-L16)
-- [main.py:1-61](file://FastAPI_services/main.py#L1-L61)
+- [FastAPI_services/requirements.txt:1-16](file://FastAPI_services/requirements.txt#L1-L16)
+- [FastAPI_services/main.py:1-61](file://FastAPI_services/main.py#L1-L61)
 
 **Section sources**
-- [requirements.txt:1-16](file://FastAPI_services/requirements.txt#L1-L16)
-- [main.py:1-61](file://FastAPI_services/main.py#L1-L61)
+- [FastAPI_services/requirements.txt:1-16](file://FastAPI_services/requirements.txt#L1-L16)
+- [FastAPI_services/main.py:1-61](file://FastAPI_services/main.py#L1-L61)
 
 ## Performance Considerations
 - Prefer small single-file instruct GGUF models for CPU-only local chat. Models around 0.4–1.1 GB load faster and respond more quickly than larger models.
@@ -315,10 +315,10 @@ Common issues and resolutions:
 **Section sources**
 - [start_pocketbase_app.sh:86-118](file://start_pocketbase_app.sh#L86-L118)
 - [start_pocketbase_app.sh:150-174](file://start_pocketbase_app.sh#L150-L174)
-- [main.py:88-116](file://FastAPI_services/main.py#L88-L116)
-- [main.py:591-631](file://FastAPI_services/main.py#L591-L631)
+- [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [FastAPI_services/main.py:591-631](file://FastAPI_services/main.py#L591-L631)
 - [README.md:362-410](file://README.md#L362-L410)
-- [no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
+- [pb_hooks/no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
 
 ## Conclusion
 Deploying DjamAI PocketBase App V1 requires careful setup of PocketBase, FastAPI, Python dependencies, and optional external tools. Use `start_pocketbase_app.sh` for consistent orchestration, validate environment configuration, and secure the stack behind a reverse proxy with TLS. Monitor health endpoints, tune model choices, and follow backup procedures for the PocketBase database and local model files. Apply the troubleshooting guidance above to resolve common deployment issues efficiently.
@@ -367,10 +367,10 @@ Deploying DjamAI PocketBase App V1 requires careful setup of PocketBase, FastAPI
   - Track response times and error rates for `/v1/chat/completions`, `/chat`, `/retrieve`, and `/build`.
 
 **Section sources**
-- [main.py:64-68](file://FastAPI_services/main.py#L64-L68)
-- [main.py:1061-1074](file://FastAPI_services/main.py#L1061-L1074)
-- [main.py:1140-1151](file://FastAPI_services/main.py#L1140-L1151)
-- [main.py:1274-1279](file://FastAPI_services/main.py#L1274-L1279)
+- [FastAPI_services/main.py:64-68](file://FastAPI_services/main.py#L64-L68)
+- [FastAPI_services/main.py:1061-1074](file://FastAPI_services/main.py#L1061-L1074)
+- [FastAPI_services/main.py:1140-1151](file://FastAPI_services/main.py#L1140-L1151)
+- [FastAPI_services/main.py:1274-1279](file://FastAPI_services/main.py#L1274-L1279)
 
 ### Backup and Recovery Procedures
 - PocketBase database:
@@ -403,8 +403,8 @@ Deploying DjamAI PocketBase App V1 requires careful setup of PocketBase, FastAPI
   - The hook disables caching for static assets; confirm it remains active.
 
 **Section sources**
-- [main.py:88-116](file://FastAPI_services/main.py#L88-L116)
-- [no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
+- [FastAPI_services/main.py:88-116](file://FastAPI_services/main.py#L88-L116)
+- [pb_hooks/no-cache.pb.js:1-15](file://pb_hooks/no-cache.pb.js#L1-L15)
 - [README.md:88-103](file://README.md#L88-L103)
 
 ### Capacity Planning Guidelines
@@ -423,4 +423,4 @@ Deploying DjamAI PocketBase App V1 requires careful setup of PocketBase, FastAPI
 
 **Section sources**
 - [README.md:441-459](file://README.md#L441-L459)
-- [main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)
+- [FastAPI_services/main.py:1198-1283](file://FastAPI_services/main.py#L1198-L1283)

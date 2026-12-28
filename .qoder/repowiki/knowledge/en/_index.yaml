@@ -3,11 +3,11 @@ schema_version: 1
 locale: en-US
 branch: main
 nodes_managed: true
-exported_at: "2026-12-27T20:09:55Z"
+exported_at: "2026-12-27T21:22:54Z"
 modules:
     "":
-        dir_name: DjamAI PocketBase + FastAPI Chat Orchestrator
-        title: DjamAI PocketBase + FastAPI Chat Orchestrator
+        dir_name: DjamAI PocketBase + FastAPI Local Chat Orchestrator
+        title: DjamAI PocketBase + FastAPI Local Chat Orchestrator
         scope:
             - README.md
             - .gitignore
@@ -21,8 +21,8 @@ modules:
         depends_on: []
         related_to: []
     fastapi_service:
-        dir_name: FastAPI Chat Service (Session Orchestration, LLM Providers & RAG)
-        title: FastAPI Chat Service (Session Orchestration, LLM Providers & RAG)
+        dir_name: FastAPI AI Service Core (Chat, RAG & Local LLM Runtime)
+        title: FastAPI AI Service Core (Chat, RAG & Local LLM Runtime)
         scope:
             - FastAPI_services/src/
         source_files: []
@@ -44,9 +44,7 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: fastapi_service/data_and_rag
             - path: fastapi_service/llm_providers
-            - path: local_llm
     fastapi_service/data_and_rag:
         dir_name: Knowledge-Base RAG Pipeline & Local Model Catalog
         title: Knowledge-Base RAG Pipeline & Local Model Catalog
@@ -60,8 +58,6 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: fastapi_service/chat_session_orchestration
-            - path: local_llm
             - path: local_llm/model_artifacts
     fastapi_service/llm_providers:
         dir_name: LLM Provider Abstraction (Local llama.cpp & OpenRouter)
@@ -75,6 +71,7 @@ modules:
         depends_on: []
         related_to:
             - path: fastapi_service/chat_session_orchestration
+            - path: local_llm
     local_llm:
         dir_name: Local LLM Model Bundle
         title: Local LLM Model Bundle
@@ -85,8 +82,7 @@ modules:
             - local_llm/model_artifacts
         depends_on: []
         related_to:
-            - path: fastapi_service/chat_session_orchestration
-            - path: fastapi_service/data_and_rag
+            - path: fastapi_service/llm_providers
     local_llm/model_artifacts:
         dir_name: Local Sentence Embedding Model Artifacts (BGE Micro v2 & Multilingual E5 Small)
         title: Local Sentence Embedding Model Artifacts (BGE Micro v2 & Multilingual E5 Small)
@@ -99,8 +95,8 @@ modules:
         related_to:
             - path: fastapi_service/data_and_rag
     pocketbase_backend:
-        dir_name: PocketBase Frontend & Hooks
-        title: PocketBase Frontend & Hooks
+        dir_name: PocketBase Static Frontend & Cache-Control Hook
+        title: PocketBase Static Frontend & Cache-Control Hook
         scope:
             - pb_hooks/
             - pb_public/
